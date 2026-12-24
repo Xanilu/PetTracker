@@ -1,0 +1,8 @@
+changelog:
+  categories:
+    - title: 🚀 Neu
+      labels: [enhancement]
+    - title: 🐛 Fehler behoben
+      labels: [bug]
+    - title: 📚 Sonstiges
+      labels: ['*']

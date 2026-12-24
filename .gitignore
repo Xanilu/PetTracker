@@ -1,0 +1,6 @@
+dist/
+*.exe
+*.exe~
+PetTracker-Daten.json
+Backups/
+.DS_Store

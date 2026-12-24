@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PetTracker – Spiel-Tracker für Adopt Me</title>
+<meta name="description" content="PetTracker: Sessions, Inventar, Eggs und Events für Adopt Me – kostenloses Programm für Windows, Linux und macOS. Ohne Konto, alle Daten bleiben bei dir.">
+<meta property="og:title" content="PetTracker – Spiel-Tracker für Adopt Me">
+<meta property="og:description" content="Sessions, Inventar, Eggs & Events. Kostenlos, ohne Konto, alle Daten bleiben bei dir.">
+<meta property="og:image" content="social-preview.png">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<style>
+:root{--bg:#0b0d17;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.1);--text:#eef0ff;--muted:#a3a9d1;--a:#8b6cff;--b:#35d0ff}
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}
+body{font-family:Inter,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 600px at 10% -5%,rgba(139,108,255,.35),transparent 60%),radial-gradient(800px 600px at 100% 20%,rgba(53,208,255,.22),transparent 60%)}
+a{color:inherit}.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+nav{display:flex;align-items:center;gap:18px;padding:18px 0}nav .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:20px;text-decoration:none;flex:1}nav img{width:38px;height:38px}
+nav a.l{color:var(--muted);text-decoration:none;font-weight:600;font-size:15px}nav a.l:hover{color:#fff}
+.lang{border:1px solid var(--line);background:var(--card);color:#fff;border-radius:10px;padding:6px 12px;cursor:pointer;font-weight:700}
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;align-items:center;padding:54px 0 70px}
+.hero h1{font-size:clamp(38px,5.2vw,64px);line-height:1.08;letter-spacing:-1.5px;font-weight:800}
+.hero h1 span{background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--muted);font-size:19px;margin:20px 0 28px;max-width:520px}
+.btns{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:15px 26px;border-radius:16px;font-weight:700;font-size:17px;text-decoration:none;border:1px solid var(--line);background:var(--card)}
+.btn.pri{background:linear-gradient(135deg,var(--a),var(--b));border:0;color:#fff;box-shadow:0 12px 36px rgba(110,100,255,.45)}.btn:hover{transform:translateY(-2px)}
+.sub{margin-top:14px;font-size:14px;color:var(--muted)}
+.shot{width:100%;border-radius:20px;border:1px solid var(--line);box-shadow:0 40px 90px rgba(0,0,0,.6)}
+h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.8px;text-align:center;margin-bottom:12px}.lead{text-align:center;color:var(--muted);max-width:640px;margin:0 auto 44px;font-size:18px}
+section{padding:46px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px}.card .ic{font-size:34px}.card h3{margin:10px 0 6px;font-size:19px}.card p{color:var(--muted);font-size:15.5px}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:20px}.shots figure img{width:100%;border-radius:16px;border:1px solid var(--line)}.shots figcaption{text-align:center;color:var(--muted);margin-top:8px;font-size:14.5px}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}.steps .card{position:relative;padding-top:48px}.steps .card::before{counter-increment:s;content:counter(s);position:absolute;top:-16px;left:24px;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-weight:800;background:linear-gradient(135deg,var(--a),var(--b))}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:12px}summary{cursor:pointer;font-weight:700}details p{color:var(--muted);margin-top:10px}
+footer{border-top:1px solid var(--line);padding:30px 0 50px;text-align:center;color:var(--muted);font-size:14.5px;margin-top:40px}
+@media(max-width:860px){.hero{grid-template-columns:1fr}.shots{grid-template-columns:1fr}nav .l{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a class="brand" href="#"><img src="logo.svg" alt="">PetTracker</a><a class="l" href="#features" data-i="nav1">Funktionen</a><a class="l" href="#screens" data-i="nav2">Screenshots</a><a class="l" href="#faq">FAQ</a><a class="l" id="ghlink" href="https://github.com">GitHub</a><button class="lang" id="lang">EN</button></nav>
+<div class="hero"><div>
+<h1 data-i="h1">Dein Spiel-Tracker für <span>Adopt Me</span>.</h1>
+<p data-i="p1">Sessions, Inventar, Eggs und Events – alles in einem kleinen Programm für deinen PC. Kostenlos, ohne Konto, und alle Daten bleiben bei dir.</p>
+<div class="btns"><a class="btn pri" id="dl" href="#">⬇ <span data-i="dl">Für Windows herunterladen</span></a><a class="btn" id="rel" href="#"><span data-i="all">Alle Downloads</span></a></div>
+<div class="sub" id="ver">&nbsp;</div></div>
+<img class="shot" src="screenshots/uebersicht.png" alt="PetTracker Übersicht"></div>
+</div>
+<section id="features"><div class="wrap"><h2 data-i="f_h">Alles, was du fürs Sammeln brauchst</h2><p class="lead" data-i="f_l">Wähle bei der Einrichtung, was dich interessiert – die App zeigt dann nur das Passende.</p>
+<div class="grid">
+<div class="card"><div class="ic">📊</div><h3 data-i="c1h">Sessions &amp; Geld</h3><p data-i="c1p">Session starten, Käufe mit einem Klick eintragen, am Ende das Geld speichern. Kurven, Tagessatz, € pro Stunde und beste Tageszeit.</p></div>
+<div class="card"><div class="ic">🎒</div><h3 data-i="c2h">Inventar</h3><p data-i="c2p">Pets (Normal, Neon, Mega), Eggs, Tränke und mehr. Eggs ausbrüten und mit dem Helfer aus vier Pets ein Neon machen.</p></div>
+<div class="card"><div class="ic">🥚</div><h3 data-i="c3h">Eggs &amp; Boxen-Rechner</h3><p data-i="c3p">Preis und Drop-Chancen eintragen – die App sagt dir, wie viele du im Schnitt oder mit 90 % Sicherheit brauchst.</p></div>
+<div class="card"><div class="ic">🎯</div><h3 data-i="c4h">Events ausreizen</h3><p data-i="c4p">Ziele pro Pet, Kaufliste und ein Planer: Was schaffst du bis zum Event-Ende bei X Stunden pro Tag?</p></div>
+<div class="card"><div class="ic">🤖</div><h3 data-i="c5h">Pip, dein Assistent</h3><p data-i="c5p">Zeigt dir mit einem Tutorial alles, kommentiert deine Sessions und macht Witze. Wenn er nervt, schaltest du ihn stumm.</p></div>
+<div class="card"><div class="ic">🚀</div><h3 data-i="c6h">Automatische Updates</h3><p data-i="c6p">Die App erkennt neue Versionen, fragt dich und aktualisiert sich selbst. Deine Daten bleiben erhalten.</p></div>
+</div></div></section>
+<section id="screens"><div class="wrap"><h2 data-i="s_h">So sieht es aus</h2><p class="lead" data-i="s_l">Dunkel, aufgeräumt und auf Deutsch oder Englisch.</p>
+<div class="shots"><figure><img src="screenshots/session-detail.png" alt=""><figcaption data-i="s1">Chart zu jeder Session</figcaption></figure><figure><img src="screenshots/eggs-boxen.png" alt=""><figcaption data-i="s2">Eggs &amp; Boxen mit Wahrscheinlichkeiten</figcaption></figure>
+<figure><img src="screenshots/inventar.png" alt=""><figcaption data-i="s3">Inventar mit Neon-/Mega-Helfer</figcaption></figure><figure><img src="screenshots/planer.png" alt=""><figcaption data-i="s4">Planer bis zum Event-Ende</figcaption></figure></div></div></section>
+<section><div class="wrap"><h2 data-i="st_h">In drei Schritten startklar</h2><p class="lead">&nbsp;</p>
+<div class="steps"><div class="card"><h3 data-i="t1h">Herunterladen</h3><p data-i="t1p">Datei „PetTracker-windows-amd64.exe“ von der Download-Seite laden und in einen eigenen Ordner legen.</p></div>
+<div class="card"><h3 data-i="t2h">Starten</h3><p data-i="t2p">Doppelklick. Falls Windows warnt: „Weitere Informationen“ → „Trotzdem ausführen“.</p></div>
+<div class="card"><h3 data-i="t3h">Einrichten</h3><p data-i="t3p">Name, Sprache und Ziel wählen – Pip zeigt dir danach alles.</p></div></div></div></section>
+<section id="faq"><div class="wrap" style="max-width:780px"><h2>FAQ</h2><p class="lead">&nbsp;</p>
+<details><summary data-i="q1">Warum warnt Windows vor dem Programm?</summary><p data-i="a1">Das Programm ist nicht digital signiert (das kostet Geld). Der gesamte Quelltext ist öffentlich und kann geprüft werden. Mit „Weitere Informationen → Trotzdem ausführen“ startest du es.</p></details>
+<details><summary data-i="q2">Wohin gehen meine Daten?</summary><p data-i="a2">Nirgendwohin. Alles liegt in einer Datei auf deinem Computer. Die einzige Internetverbindung ist die Update-Prüfung bei GitHub.</p></details>
+<details><summary data-i="q3">Was passiert bei einem Update mit meinen Daten?</summary><p data-i="a3">Nichts – sie bleiben unverändert. Die App ersetzt nur sich selbst und löscht danach die alte Datei.</p></details>
+<details><summary data-i="q4">Läuft es auch auf Mac und Linux?</summary><p data-i="a4">Ja, in den Downloads gibt es Dateien dafür. Dort öffnet sich die App im Browser.</p></details>
+<details><summary data-i="q5">Gehört das zu Adopt Me?</summary><p data-i="a5">Nein. PetTracker ist ein Fan-Projekt und steht in keiner Verbindung zu Adopt Me oder Uplift Games.</p></details></div></section>
+<footer><div class="wrap">PetTracker · MIT License · <a id="src" href="https://github.com">GitHub</a></div></footer>
+<script>
+const T={en:{nav1:"Features",nav2:"Screenshots",h1:"Your game tracker for <span>Adopt Me</span>.",p1:"Sessions, inventory, eggs and events – all in one small program for your PC. Free, no account, and all your data stays with you.",dl:"Download for Windows",all:"All downloads",f_h:"Everything you need for collecting",f_l:"Pick what you care about during setup – the app only shows what fits.",c1h:"Sessions & money",c1p:"Start a session, log purchases with one click, save your money at the end. Curves, daily rate, per-hour earnings and best time of day.",c2h:"Inventory",c2p:"Pets (normal, neon, mega), eggs, potions and more. Hatch eggs and fuse four pets into a neon with the helper.",c3h:"Egg & box calculator",c3p:"Enter price and drop chances – the app tells you how many you need on average or with 90 % certainty.",c4h:"Max out events",c4p:"Goals per pet, shopping list and a planner: what can you reach by the event end at X hours per day?",c5h:"Pip, your assistant",c5p:"Shows you around with a tutorial, comments on your sessions and tells jokes. Mute him if he gets annoying.",c6h:"Automatic updates",c6p:"The app notices new versions, asks you and updates itself. Your data stays untouched.",s_h:"What it looks like",s_l:"Dark, tidy and in English or German.",s1:"A chart for every session",s2:"Eggs & boxes with probabilities",s3:"Inventory with neon/mega helper",s4:"Planner until the event end",st_h:"Ready in three steps",t1h:"Download",t1p:"Get “PetTracker-windows-amd64.exe” from the download page and put it in its own folder.",t2h:"Start",t2p:"Double-click. If Windows warns you: “More info” → “Run anyway”.",t3h:"Set up",t3p:"Choose name, language and goal – Pip shows you around afterwards.",q1:"Why does Windows warn me about the program?",a1:"The program is not digitally signed (that costs money). The whole source code is public and can be checked. Choose “More info → Run anyway” to start it.",q2:"Where does my data go?",a2:"Nowhere. Everything is stored in one file on your computer. The only internet connection is the update check at GitHub.",q3:"What happens to my data on an update?",a3:"Nothing – it stays untouched. The app only replaces itself and deletes the old file afterwards.",q4:"Does it run on Mac and Linux?",a4:"Yes, there are files for them in the downloads. There the app opens in your browser.",q5:"Is this part of Adopt Me?",a5:"No. PetTracker is a fan project and not affiliated with Adopt Me or Uplift Games."}};
+const de={};document.querySelectorAll("[data-i]").forEach(e=>de[e.dataset.i]=e.innerHTML);
+let lang="de";const btn=document.getElementById("lang");
+btn.onclick=()=>{lang=lang==="de"?"en":"de";document.documentElement.lang=lang;btn.textContent=lang==="de"?"EN":"DE";document.querySelectorAll("[data-i]").forEach(e=>e.innerHTML=lang==="de"?de[e.dataset.i]:T.en[e.dataset.i]);};
+// Repository aus der GitHub-Pages-Adresse ableiten: https://BESITZER.github.io/REPO/
+let owner="",repo="";if(location.hostname.endsWith(".github.io")){owner=location.hostname.split(".")[0];repo=location.pathname.split("/")[1]||""}
+if(owner&&repo){const base=`https://github.com/${owner}/${repo}`;
+ for(const id of["ghlink","src"])document.getElementById(id).href=base;
+ document.getElementById("rel").href=base+"/releases/latest";document.getElementById("dl").href=base+"/releases/latest";
+ fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`).then(r=>r.ok?r.json():null).then(j=>{if(!j)return;
+  const a=(j.assets||[]).find(x=>x.name==="PetTracker-windows-amd64.exe");if(a)document.getElementById("dl").href=a.browser_download_url;
+  document.getElementById("ver").textContent=`Version ${j.tag_name}`+(a?` · ${(a.size/1048576).toFixed(1)} MB`:"");}).catch(()=>{});}
+</script>
+</body></html>
