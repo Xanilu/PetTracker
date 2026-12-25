@@ -17,6 +17,8 @@
   const hash = (pin) => { let h = 2166136261; for (const c of 'pt:' + pin) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
   window.Onb = { hash, EXAMPLE };
   let w = null, root = null;
+  let profileIntroPlayed = false;
+  let spokenStepHints = new Set();
 
   function dots(n, i) { return `<div class="onb-dots">${Array.from({ length: n }, (_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div>`; }
   function stepList() {
@@ -55,8 +57,11 @@
       <div class="onb-nav">${w.i > 0 ? `<button class="btn ghost" data-onb="back">◀ ${T('Zurück', 'Back')}</button>` : (w.add ? `<button class="btn ghost" data-onb="cancel">${T('Abbrechen', 'Cancel')}</button>` : '<span></span>')}${id === 'done' ? '' : `<button class="btn pri big" data-onb="next">${T('Weiter', 'Next')} ▶</button>`}</div></div>`;
     I18n.apply(root);
     const nm = root.querySelector('#onbName'); if (nm) nm.focus();
-    const hints = { lang: null, profile: [`Hallo! Ich bin Pip. Ich helfe dir beim Einrichten – und ich merke mir deinen Namen. Versprochen.`, `Hello! I'm Pip. I'll help you set up – and I'll remember your name. Promise.`], goals: [`Keine Sorge, du kannst später alles dazuschalten. Ich bin nicht nachtragend. Nur sehr genau.`, `Don't worry, you can enable more later. I don't hold grudges. Just very precise.`], money: [`Falls du es nicht genau weißt: schätzen reicht. Ich rechne dann mit.`, `If you're not sure: a guess is fine. I'll do the math from there.`], event: [`Die 21 sind übrigens keine Zauberzahl, sondern 16 + 4 + 1. Mathe, aber mit Pets.`, `By the way, 21 is not a magic number, it's 16 + 4 + 1. Math, but with pets.`], done: [`Fertig! Soll ich dir zeigen, wo alles ist? Dauert eine Minute. Ich verspreche, nur wenig zu nerven.`, `Done! Want me to show you where everything is? One minute. I promise to be only a little annoying.`] }[id];
-    if (hints) Pip.say(T(hints[0], hints[1]), { mood: id === 'done' ? 'happy' : 'sassy', wave: id === 'profile', force: true, ms: 6000 }); else Pip.hide();
+    const hints = { lang: null, profile: null, goals: [`Keine Sorge, du kannst später alles dazuschalten. Ich bin nicht nachtragend. Nur sehr genau.`, `Don't worry, you can enable more later. I don't hold grudges. Just very precise.`], money: [`Falls du es nicht genau weißt: schätzen reicht. Ich rechne dann mit.`, `If you're not sure: a guess is fine. I'll do the math from there.`], event: [`Die 21 sind übrigens keine Zauberzahl, sondern 16 + 4 + 1. Mathe, aber mit Pets.`, `By the way, 21 is not a magic number, it's 16 + 4 + 1. Math, but with pets.`], done: [`Fertig! Soll ich dir zeigen, wo alles ist? Dauert eine Minute. Ich verspreche, nur wenig zu nerven.`, `Done! Want me to show you where everything is? One minute. I promise to be only a little annoying.`] }[id];
+    if (hints && !spokenStepHints.has(id)) {
+      spokenStepHints.add(id);
+      Pip.say(T(hints[0], hints[1]), { mood: id === 'done' ? 'happy' : 'sassy', wave: id === 'profile', force: true, ms: 6000 });
+    } else if (id !== 'profile') Pip.hide();
   }
   function collect() {
     const v = (id) => { const e = root.querySelector(id); return e ? e.value : null; };
@@ -86,7 +91,14 @@
     const b = e.target.closest('[data-onb]'); if (!b || !root) return; const a = b.dataset.onb, v = b.dataset.v;
     collect();
     if (a === 'lang') { w.lang = v; I18n.set(v); window.__app.S.meta.lang = v; }
-    else if (a === 'av') w.avatar = v; else if (a === 'col') { w.color = v; document.documentElement.style.setProperty('--accent', v); }
+    else if (a === 'av') {
+      w.avatar = v;
+      if (!profileIntroPlayed) {
+        profileIntroPlayed = true;
+        const intro = [`Hallo! Ich bin Pip. Ich helfe dir beim Einrichten – und ich merke mir deinen Namen. Versprochen.`, `Hello! I'm Pip. I'll help you set up – and I'll remember your name. Promise.`];
+        Pip.say(T(intro[0], intro[1]), { mood: 'happy', wave: true, force: true, ms: 6000 });
+      } else Pip.hide();
+    } else if (a === 'col') { w.color = v; document.documentElement.style.setProperty('--accent', v); if (profileIntroPlayed) Pip.hide(); }
     else if (a === 'goal') w.goals[v] = !w.goals[v];
     else if (a === 'example') w.example = !w.example;
     else if (a === 'back') { w.i = Math.max(0, w.i - 1); }
@@ -104,6 +116,8 @@
 
   window.Onb.start = (opts) => {
     opts = opts || {}; const S = window.__app.S;
+    profileIntroPlayed = false;
+    spokenStepHints = new Set();
     w = { i: 0, add: !!opts.add, lang: S.meta.lang || 'de', name: '', avatar: AVATARS[S.profiles.length % AVATARS.length], color: COLORS[S.profiles.length % COLORS.length], goals: { sessions: true, inventory: false, event: false }, money: '', currency: S.settings.currency || '$', eventEnd: '', target: 21, example: false };
     w.i = +(new URLSearchParams(location.search).get('onbstep') || 0); if (w.i && !w.name) w.name = 'Alex';
     if (root) root.remove(); root = document.createElement('div'); root.id = 'onb'; root.className = 'onb'; document.body.appendChild(root); draw();

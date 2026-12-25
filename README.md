@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/logo-256.png" width="120" alt="PetTracker-Logo"></p>
 <h1 align="center">PetTracker</h1>
 <p align="center"><b>Dein Spiel-Tracker für Adopt Me</b> – Sessions, Inventar, Eggs &amp; Events<br>
-<a href="../../releases/latest">⬇ Download</a> · <a href="docs/GITHUB-SETUP.md">GitHub einrichten</a> · <a href="README.en.md">English</a></p>
+<a href="https://github.com/Xanilu/PetTracker/releases/latest">⬇ Download</a> · <a href="docs/GITHUB-SETUP.md">GitHub einrichten</a> · <a href="README.en.md">English</a></p>
 
 Dein persönlicher Spiel-Tracker für **Adopt Me** (und jedes andere Spiel mit Geld, Pets und Events):
 Sessions und Verdienst im Blick behalten, Inventar verwalten, Eggs & Boxen berechnen und Events ausreizen –
@@ -28,13 +28,13 @@ als kleines Programm für deinen PC, ohne Konto, ohne Cloud. Alle Daten bleiben 
 
 ## 📥 Download & Start (Windows)
 
-1. Öffne die [**Releases**](../../releases/latest) und lade **`PetTracker-windows-amd64.exe`** herunter.
+1. Öffne die [**Releases**](https://github.com/Xanilu/PetTracker/releases/latest) und lade **`PetTracker-windows-amd64.exe`** herunter.
 2. Lege die Datei in einen eigenen Ordner (z. B. `Dokumente\PetTracker`) und starte sie per Doppelklick.
 3. Windows zeigt beim ersten Mal evtl. „Der Computer wurde durch Windows geschützt“, weil das Programm nicht signiert ist.
    Klicke auf **Weitere Informationen → Trotzdem ausführen**. Den Quelltext kannst du hier jederzeit selbst prüfen.
 
-Es öffnet sich ein eigenes App-Fenster (über Microsoft Edge oder Chrome, eines von beiden ist auf Windows 10/11 vorhanden).
-Schließt du das Fenster, beendet sich das Programm von selbst.
+Unter Windows öffnet sich ein eigenes PetTracker-Fenster mit Microsoft Edge WebView2, ohne Browser-Adressleiste. Dafür muss die WebView2 Runtime installiert sein. Auf Linux und macOS öffnet sich die Oberfläche im Browser.
+Fehlt die Runtime oder kann das Fenster nicht erstellt werden, zeigt PetTracker eine Fehlermeldung statt einen externen Browser zu öffnen. Schließt du das Fenster, beendet sich das Programm von selbst.
 
 Für Linux und macOS gibt es ebenfalls Dateien in den Releases (`PetTracker-linux-amd64`, `PetTracker-darwin-arm64`, …);
 sie öffnen die App im Browser.
@@ -81,6 +81,14 @@ git push origin v1.2.0
 Der Workflow [`release.yml`](.github/workflows/release.yml) führt die Tests aus, baut alle Dateien (Windows, Linux, macOS),
 erstellt Prüfsummen und legt ein GitHub-Release an. Alle installierten Apps bieten dann das Update an.
 Wichtig: Die **Versionsnummer kommt aus dem Tag** und das **Repository wird automatisch eingebaut** – du musst nichts eintragen.
+
+## 🐾 Adopt Me! Katalog
+
+Der eingebettete Katalog in [`web/pet-catalog.js`](web/pet-catalog.js) enthält 834 Pet- und 43 Egg-Namen aus den Kategorien [Pets](https://adoptme.fandom.com/wiki/Category:Pets) und [Eggs](https://adoptme.fandom.com/wiki/Category:Eggs) des Adopt Me Wiki auf Fandom. Die Vorschaubilder werden von Fandom geladen und nicht mit PetTracker ausgeliefert. Das Wiki ist ein Community-Wiki und nicht die offizielle Website von Adopt Me! oder Uplift Games; die Daten können veralten.
+
+## 🪟 Windows-Fenster
+
+Für das native Windows-Fenster verwendet PetTracker [go-webview2](https://github.com/jchv/go-webview2) unter MIT-Lizenz. Windows benötigt die Microsoft Edge WebView2 Runtime. Andere Plattformen verwenden weiterhin den Browser.
 
 ## 🌐 Webseite & Repository-Seite
 

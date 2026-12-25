@@ -210,7 +210,7 @@
     addContainer: () => A.dlgContainer(), boxsel: (d) => { ui.boxSel = d.id; ui.boxN = null; render(); }, addItem: () => A.dlgItem(),
     loadExample: () => A.act(() => { const E = Onb.EXAMPLE, s = S(); for (const b of E.boxes) if (!s.boxes.find((x) => x.id === b.id)) s.boxes.push(JSON.parse(JSON.stringify(b))); for (const pt of E.pets) if (!s.pets.find((x) => x.id === pt.id)) s.pets.push(JSON.parse(JSON.stringify(pt))); if (!A.P().features.event) A.P().features.event = true; }, 'Beispiel geladen 🧪'),
     switchProfile: () => Onb.picker(), tour: () => { document.getElementById('modal') && document.getElementById('modal').remove(); location.hash = 'dashboard'; setTimeout(() => Pip.tour(), 150); },
-    openFolder: () => fetch('/api/open-folder'), checkUpdate: () => checkUpdate(true), showUpdate: () => ui.upd && showUpdateModal(ui.upd),
+    openFolder: () => fetch('/api/open-folder', { method: 'POST' }), checkUpdate: () => checkUpdate(true), showUpdate: () => ui.upd && showUpdateModal(ui.upd),
     pin: () => dlgPin(),
   };
   document.addEventListener('click', (e) => {

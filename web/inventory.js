@@ -10,7 +10,7 @@
 
   function card(x) {
     const v = VAR[x.variant || 'normal'];
-    return `<div class="inv ${x.variant || ''}"><div class="inv-em">${x.emoji || L.catEmoji(x.cat)}</div><div class="inv-nm">${esc(x.name)}</div>
+    return `<div class="inv ${x.variant || ''}"><div class="inv-em">${x.image ? `<img src="${esc(x.image)}" alt="${esc(x.name)}" loading="lazy">` : (x.emoji || L.catEmoji(x.cat))}</div><div class="inv-nm">${esc(x.name)}</div>
       <div class="inv-sub"><span class="chip">${catName(x.cat)}</span>${x.cat === 'pet' && x.variant !== 'normal' ? `<span class="chip vio">${T(v[0], v[1])}</span>` : ''}${x.fly ? '<span class="chip">F</span>' : ''}${x.ride ? '<span class="chip">R</span>' : ''}${x.value ? `<span class="chip">${A.K(x.value)}</span>` : ''}</div>
       ${x.note ? `<div class="hint" style="margin-top:6px">${esc(x.note)}</div>` : ''}
       <div class="inv-qty"><button data-inv="dec" data-id="${x.id}">−</button><b>${x.qty}</b><button data-inv="inc" data-id="${x.id}">+</button><span style="flex:1"></span><button class="btn sm ghost" data-inv="edit" data-id="${x.id}">✏️</button></div></div>`;
@@ -48,21 +48,53 @@
   // ---------- Dialoge ----------
   function dlgItem(edit, pre) {
     const x = edit || Object.assign({ cat: 'pet', name: '', emoji: '', variant: 'normal', fly: false, ride: false, qty: 1, value: '', note: '' }, pre || {});
+    let catalogOpen = !edit, catalogQuery = '';
+    const catalogMarkup = (cat) => {
+      const q = catalogQuery.trim().toLocaleLowerCase();
+      const all = (window.PET_CATALOG || []).map((item, index) => ({ item, index })).filter(({ item }) => (cat === 'pet' ? item.kind === 'pet' : item.kind === 'egg') && (!q || item.name.toLocaleLowerCase().includes(q)));
+      return `<div class="pet-catalog-grid">${all.map(({ item, index }) => `<button type="button" class="pet-catalog-item" data-catalog-item="${index}" title="${esc(item.name)}">${item.image ? `<img src="${esc(item.image)}" alt="" loading="lazy">` : '<span>🐾</span>'}<span>${esc(item.name)}</span></button>`).join('') || `<div class="hint">${T('Keine Treffer.', 'No matches.')}</div>`}</div><div class="hint">${all.length} ${T('Treffer', 'matches')}</div>`;
+    };
     A.modal({
       title: edit ? T('Item bearbeiten', 'Edit item') : '＋ ' + T('Neues Item', 'New item'),
       body: `<div class="two">${field(T('Kategorie', 'Category'), `<select name="cat">${L.CATS.map((c) => `<option value="${c[0]}" ${x.cat === c[0] ? 'selected' : ''}>${c[1]} ${T(c[2], c[3])}</option>`).join('')}</select>`)}${field(T('Menge', 'Quantity'), `<input type="number" name="qty" value="${x.qty}" min="0" step="1">`)}</div>
         <div class="two">${field('Name', `<input type="text" name="name" value="${esc(x.name)}" placeholder="${T('z. B. Shadow Dragon', 'e.g. Shadow Dragon')}" list="invNames">`)}${field('Emoji', `<input type="text" name="emoji" value="${esc(x.emoji)}" placeholder="${L.catEmoji(x.cat)}">`)}</div>
+        <input type="hidden" name="image" value="${esc(x.image || '')}">
+        <div id="catalogTools" class="catalog-tools"><button type="button" class="btn sm" id="catalogToggle">🐾 ${T('Adopt Me! Pet- & Egg-Katalog', 'Adopt Me! pet & egg catalogue')}</button><div id="catalogPanel" ${catalogOpen ? '' : 'hidden'}><input type="search" id="catalogSearch" placeholder="🔎 ${T('Name suchen…', 'Search names…')}" value="${esc(catalogQuery)}"><div id="catalogResults">${catalogMarkup(x.cat)}</div><div class="hint">${T('Namen und Vorschaubilder: Adopt Me Wiki / Fandom.', 'Names and previews: Adopt Me Wiki / Fandom.')}</div></div></div>
         <datalist id="invNames">${[...new Set(P().inventory.map((i) => i.name))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
         <div id="f_pet"><div class="two">${field(T('Stufe', 'Stage'), `<select name="variant"><option value="normal" ${x.variant === 'normal' ? 'selected' : ''}>Normal</option><option value="neon" ${x.variant === 'neon' ? 'selected' : ''}>✨ Neon</option><option value="mega" ${x.variant === 'mega' ? 'selected' : ''}>🌈 Mega</option></select>`)}
           <div class="field"><label>${T('Eigenschaften', 'Properties')}</label><div class="row" style="gap:18px;height:42px"><label class="row" style="gap:6px"><input type="checkbox" name="fly" ${x.fly ? 'checked' : ''}> Fly</label><label class="row" style="gap:6px"><input type="checkbox" name="ride" ${x.ride ? 'checked' : ''}> Ride</label></div></div></div></div>
         <div class="two">${field(T('Wert pro Stück (optional)', 'Value each (optional)'), `<input type="number" name="value" value="${x.value || ''}" min="0">`)}${field(T('Notiz (optional)', 'Note (optional)'), `<input type="text" name="note" value="${esc(x.note || '')}">`)}</div>`,
       extraBtn: edit ? `<button class="btn bad" id="mdel">${T('Löschen', 'Delete')}</button>` : '',
-      onInput: (v, el) => { el.querySelector('#f_pet').style.display = v.cat === 'pet' ? '' : 'none'; },
-      onOpen: (el) => { const d = el.querySelector('#mdel'); if (d) d.onclick = () => { if (confirm('Item wirklich löschen?')) { A.act(() => { P().inventory.splice(P().inventory.indexOf(edit), 1); }, T('Item gelöscht', 'Item deleted')); document.getElementById('modal').remove(); } }; },
+      onInput: (v, el) => {
+        el.querySelector('#f_pet').style.display = v.cat === 'pet' ? '' : 'none';
+        el.querySelector('#catalogTools').style.display = (v.cat === 'pet' || v.cat === 'egg') ? '' : 'none';
+        const results = el.querySelector('#catalogResults');
+        if (results && catalogOpen) results.innerHTML = catalogMarkup(v.cat);
+      },
+      onOpen: (el) => {
+        el.querySelector('#catalogToggle').onclick = () => { catalogOpen = !catalogOpen; el.querySelector('#catalogPanel').hidden = !catalogOpen; if (catalogOpen) el.querySelector('#catalogSearch').focus(); };
+        el.querySelector('#catalogSearch').oninput = (e) => { catalogQuery = e.target.value; el.querySelector('#catalogResults').innerHTML = catalogMarkup(el.querySelector('[name=cat]').value); };
+        el.querySelector('#catalogResults').onclick = (e) => {
+          const b = e.target.closest('[data-catalog-item]'); if (!b) return;
+          const chosen = (window.PET_CATALOG || [])[+b.dataset.catalogItem]; if (!chosen) return;
+          el.querySelector('[name=cat]').value = chosen.kind;
+          el.querySelector('[name=name]').value = chosen.name;
+          el.querySelector('[name=emoji]').value = chosen.kind === 'egg' ? '🥚' : '🐾';
+          el.querySelector('[name=image]').value = chosen.image || '';
+          el.querySelector('[name=cat]').dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const d = el.querySelector('#mdel'); if (d) d.onclick = () => { if (confirm('Item wirklich löschen?')) { A.act(() => { P().inventory.splice(P().inventory.indexOf(edit), 1); }, T('Item gelöscht', 'Item deleted')); document.getElementById('modal').remove(); } };
+      },
       onOk: (v) => {
         if (!v.name.trim()) return false;
-        const o = { cat: v.cat, name: v.name.trim(), emoji: v.emoji.trim(), qty: Math.max(0, Math.round(+v.qty || 0)), value: +v.value || null, note: v.note, variant: v.cat === 'pet' ? v.variant : '', fly: v.cat === 'pet' && !!v.fly, ride: v.cat === 'pet' && !!v.ride };
-        A.act(() => { if (edit) Object.assign(edit, o); else L.invAdd(P(), o); }, T('Gespeichert', 'Saved'));
+        const o = { cat: v.cat, name: v.name.trim(), emoji: v.emoji.trim(), image: v.image || '', qty: Math.max(0, Math.round(+v.qty || 0)), value: +v.value || null, note: v.note, variant: v.cat === 'pet' ? v.variant : '', fly: v.cat === 'pet' && !!v.fly, ride: v.cat === 'pet' && !!v.ride };
+        A.act(() => {
+          if (edit) Object.assign(edit, o);
+          else {
+            const added = L.invAdd(P(), o);
+            if (o.image) added.image = o.image;
+          }
+        }, T('Gespeichert', 'Saved'));
       },
     });
   }

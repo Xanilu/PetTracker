@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo-256.png" width="120" alt="PetTracker logo"></p>
 <h1 align="center">PetTracker</h1>
-<p align="center"><b>Your game tracker for Adopt Me</b> – sessions, inventory, eggs &amp; events<br><a href="../../releases/latest">⬇ Download</a> · <a href="README.md">Deutsch</a></p>
+<p align="center"><b>Your game tracker for Adopt Me</b> – sessions, inventory, eggs &amp; events<br><a href="https://github.com/Xanilu/PetTracker/releases/latest">⬇ Download</a> · <a href="README.md">Deutsch</a></p>
 
 A personal game tracker for **Adopt Me** (and any game with money, pets and events): track sessions and earnings, manage your
 inventory, calculate eggs & boxes and max out events – as a small desktop program, no account, no cloud. All data stays with you.
@@ -17,9 +17,10 @@ inventory, calculate eggs & boxes and max out events – as a small desktop prog
 * **Auto-updates** – the app checks GitHub releases, asks you, replaces itself and keeps your data.
 
 ## Download (Windows)
-1. Open the [**Releases**](../../releases/latest) and download **`PetTracker-windows-amd64.exe`**.
+1. Open the [**Releases**](https://github.com/Xanilu/PetTracker/releases/latest) and download **`PetTracker-windows-amd64.exe`**.
 2. Put it in its own folder and double-click it. If Windows SmartScreen warns you (the program is unsigned) choose **More info → Run anyway**.
 
+On Windows, PetTracker opens in its own window using Microsoft Edge WebView2 (no browser tab). The WebView2 Runtime must be installed; if the window cannot be created, PetTracker reports the error instead of opening an external browser.
 Linux/macOS builds are in the releases too (they open the app in your browser).
 
 ## Your data

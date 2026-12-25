@@ -111,17 +111,32 @@ func fetchLatest(rp string) (*release, error) {
 	return &rel, nil
 }
 
-func findAssets(rel *release) (asset, sha string, size int64) {
+func findAssets(rel *release) (asset, sha string, size, shaSize int64) {
+	if rel == nil {
+		return
+	}
 	want := assetName()
 	for _, a := range rel.Assets {
 		if a.Name == want {
 			asset, size = a.URL, a.Size
 		}
 		if a.Name == want+".sha256" {
-			sha = a.URL
+			sha, shaSize = a.URL, a.Size
 		}
 	}
 	return
+}
+
+func parseSHA256(text string) (string, error) {
+	fields := strings.Fields(text)
+	if len(fields) == 0 || len(fields[0]) != sha256.Size*2 {
+		return "", errors.New("Prüfsummendatei ist leer oder ungültig – Update abgebrochen")
+	}
+	want := strings.ToLower(fields[0])
+	if _, err := hex.DecodeString(want); err != nil {
+		return "", errors.New("Prüfsummendatei ist ungültig – Update abgebrochen")
+	}
+	return want, nil
 }
 
 func hostOK(raw string) bool {
@@ -137,6 +152,9 @@ func hostOK(raw string) bool {
 }
 
 func handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if !method(w, r, http.MethodGet) {
+		return
+	}
 	out := map[string]any{"current": version, "available": false}
 	rp, err := pickRepo(r.URL.Query().Get("repo"))
 	if err != nil {
@@ -150,7 +168,7 @@ func handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		jsonOut(w, out)
 		return
 	}
-	asset, _, size := findAssets(rel)
+	asset, _, size, _ := findAssets(rel)
 	out["latest"] = strings.TrimPrefix(rel.Tag, "v")
 	out["notes"] = rel.Body
 	out["pageUrl"] = rel.URL
@@ -162,6 +180,9 @@ func handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleUpdateApply(w http.ResponseWriter, r *http.Request) {
+	if !method(w, r, http.MethodPost) {
+		return
+	}
 	var body struct{ Repo string }
 	json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
 	rp, err := pickRepo(body.Repo)
@@ -186,7 +207,10 @@ func download(rawURL, dest string, limit int64) error {
 	if !hostOK(rawURL) {
 		return errors.New("Download-Adresse nicht erlaubt")
 	}
-	req, _ := http.NewRequest("GET", rawURL, nil)
+	req, err := http.NewRequest("GET", rawURL, nil)
+	if err != nil {
+		return errors.New("Download-Adresse ungültig")
+	}
 	req.Header.Set("User-Agent", "PetTracker/"+version)
 	c := http.Client{Timeout: 5 * time.Minute}
 	resp, err := c.Do(req)
@@ -218,9 +242,23 @@ func doUpdate(rp string) error {
 	if !newer(rel.Tag, version) {
 		return errors.New("Du hast schon die neueste Version")
 	}
-	asset, shaURL, _ := findAssets(rel)
+	asset, shaURL, _, shaSize := findAssets(rel)
 	if asset == "" {
 		return errors.New("Für dein System gibt es in diesem Release keine Datei (" + assetName() + ")")
+	}
+	if shaURL == "" {
+		return errors.New("Prüfsummendatei fehlt – Update abgebrochen")
+	}
+	if shaSize <= 0 {
+		return errors.New("Prüfsummendatei ist leer – Update abgebrochen")
+	}
+	checksumText, err := download2(shaURL)
+	if err != nil {
+		return err
+	}
+	want, err := parseSHA256(string(checksumText))
+	if err != nil {
+		return err
 	}
 	exe := exePath
 	if exe == "" {
@@ -230,23 +268,24 @@ func doUpdate(rp string) error {
 	if err := download(asset, newPath, 300<<20); err != nil {
 		return err
 	}
-	if shaURL != "" { // Prüfsumme prüfen
-		tmp := newPath + ".sha"
-		if err := download2(shaURL, tmp); err != nil {
-			os.Remove(newPath)
-			return err
-		}
-		txt, _ := os.ReadFile(tmp)
-		os.Remove(tmp)
-		want := strings.ToLower(strings.Fields(string(txt) + " ")[0])
-		f, _ := os.Open(newPath)
-		h := sha256.New()
-		io.Copy(h, f)
+	f, err := os.Open(newPath)
+	if err != nil {
+		os.Remove(newPath)
+		return fmt.Errorf("Update-Datei konnte nicht geprüft werden: %w", err)
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
 		f.Close()
-		if hex.EncodeToString(h.Sum(nil)) != want {
-			os.Remove(newPath)
-			return errors.New("Prüfsumme stimmt nicht – Update abgebrochen")
-		}
+		os.Remove(newPath)
+		return fmt.Errorf("Update-Datei konnte nicht geprüft werden: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(newPath)
+		return fmt.Errorf("Update-Datei konnte nicht geschlossen werden: %w", err)
+	}
+	if hex.EncodeToString(h.Sum(nil)) != want {
+		os.Remove(newPath)
+		return errors.New("Prüfsumme stimmt nicht – Update abgebrochen")
 	}
 	os.Remove(oldPath)
 	if err := os.Rename(exe, oldPath); err != nil {
@@ -260,20 +299,32 @@ func doUpdate(rp string) error {
 	return nil
 }
 
-func download2(rawURL, dest string) error {
+func download2(rawURL string) ([]byte, error) {
 	if !hostOK(rawURL) {
-		return errors.New("Download-Adresse nicht erlaubt")
+		return nil, errors.New("Download-Adresse nicht erlaubt")
 	}
-	req, _ := http.NewRequest("GET", rawURL, nil)
+	req, err := http.NewRequest("GET", rawURL, nil)
+	if err != nil {
+		return nil, errors.New("Prüfsummen-Adresse ungültig")
+	}
 	req.Header.Set("User-Agent", "PetTracker/"+version)
 	c := http.Client{Timeout: 30 * time.Second}
 	resp, err := c.Do(req)
-	if err != nil || resp.StatusCode != 200 {
-		return errors.New("Prüfsumme konnte nicht geladen werden")
+	if err != nil {
+		return nil, errors.New("Prüfsumme konnte nicht geladen werden")
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	return os.WriteFile(dest, b, 0o644)
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Prüfsumme konnte nicht geladen werden (Status %d)", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if err != nil {
+		return nil, errors.New("Prüfsummendatei konnte nicht gelesen werden")
+	}
+	if strings.TrimSpace(string(b)) == "" {
+		return nil, errors.New("Prüfsummendatei ist leer – Update abgebrochen")
+	}
+	return b, nil
 }
 
 // Reste einer früheren Version aufräumen

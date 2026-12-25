@@ -1,13 +1,17 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +28,7 @@ var webFS embed.FS
 
 // Werden beim Release-Build per -ldflags gesetzt (siehe .github/workflows/release.yml)
 var (
-	version = "dev"
+	version = "1.2.0"
 	repo    = "" // "besitzer/PetTracker"
 )
 
@@ -41,6 +45,7 @@ var (
 	started           = time.Now()
 	afterUpdate       bool
 	exePath           string // Pfad beim Start (nach dem Umbenennen beim Update ist os.Executable() unzuverlässig)
+	apiToken          string
 )
 
 func writable(dir string) bool {
@@ -103,8 +108,88 @@ func jsonOut(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+func method(w http.ResponseWriter, r *http.Request, allowed string) bool {
+	if r.Method != allowed {
+		w.Header().Set("Allow", allowed)
+		http.Error(w, "Methode nicht erlaubt", http.StatusMethodNotAllowed)
+		return false
+	}
+	return true
+}
+
+func protectAPI(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/ping" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		c, err := r.Cookie("PetTrackerSession")
+		if err != nil || len(c.Value) != len(apiToken) || subtle.ConstantTimeCompare([]byte(c.Value), []byte(apiToken)) != 1 {
+			http.Error(w, "Nicht autorisiert", http.StatusUnauthorized)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || u.Host != r.Host || (u.Scheme != "http" && u.Scheme != "https") {
+				http.Error(w, "Ursprung nicht erlaubt", http.StatusForbidden)
+				return
+			}
+		}
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+			http.Error(w, "Ursprung nicht erlaubt", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func localOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "http" || u.Host == "" || u.Host != r.Host || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	return strings.EqualFold(host, "localhost")
+}
+
+func requireLocalPost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !method(w, r, http.MethodPost) {
+			return
+		}
+		if !localOrigin(r) {
+			http.Error(w, "Ursprung nicht erlaubt", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func makeSessionToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b)
+}
+
 func handleState(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet && r.Method != http.MethodPut {
+		w.Header().Set("Allow", "GET, PUT")
+		http.Error(w, "Methode nicht erlaubt", http.StatusMethodNotAllowed)
+		return
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	switch r.Method {
@@ -137,40 +222,23 @@ func handleState(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func openFolder(dir string) {
+func openFolder(dir string) error {
 	switch runtime.GOOS {
 	case "windows":
-		exec.Command("explorer", dir).Start()
+		return exec.Command("explorer", dir).Start()
 	case "darwin":
-		exec.Command("open", dir).Start()
+		return exec.Command("open", dir).Start()
 	default:
-		exec.Command("xdg-open", dir).Start()
+		return exec.Command("xdg-open", dir).Start()
 	}
 }
 
-func openWindow(url string) {
+func openWindow(target string) {
 	switch runtime.GOOS {
-	case "windows":
-		pf, pf86, local := os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LOCALAPPDATA")
-		cands := []string{
-			filepath.Join(pf86, `Microsoft\Edge\Application\msedge.exe`), filepath.Join(pf, `Microsoft\Edge\Application\msedge.exe`),
-			filepath.Join(pf, `Google\Chrome\Application\chrome.exe`), filepath.Join(pf86, `Google\Chrome\Application\chrome.exe`),
-			filepath.Join(local, `Google\Chrome\Application\chrome.exe`),
-		}
-		profile := filepath.Join(local, "PetTracker", "Fenster")
-		for _, c := range cands {
-			if _, err := os.Stat(c); err == nil {
-				cmd := exec.Command(c, "--app="+url, "--window-size=1440,920", "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check")
-				if cmd.Start() == nil {
-					return
-				}
-			}
-		}
-		exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 	case "darwin":
-		exec.Command("open", url).Start()
+		exec.Command("open", target).Start()
 	default:
-		exec.Command("xdg-open", url).Start()
+		exec.Command("xdg-open", target).Start()
 	}
 }
 
@@ -196,7 +264,6 @@ func listen() net.Listener {
 			return ln
 		}
 		if !afterUpdate && alreadyRunning() {
-			openWindow(fmt.Sprintf("http://127.0.0.1:%d/", preferredPort))
 			os.Exit(0)
 		}
 		if time.Now().After(deadline) {
@@ -211,6 +278,10 @@ func listen() net.Listener {
 }
 
 func main() {
+	apiToken = makeSessionToken()
+	if apiToken == "" {
+		return
+	}
 	if e, err := os.Executable(); err == nil {
 		exePath, _ = filepath.EvalSymlinks(e)
 	}
@@ -227,20 +298,44 @@ func main() {
 	port := ln.Addr().(*net.TCPAddr).Port
 	sub, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/state", handleState)
+	mux.Handle("/api/state", protectAPI(http.HandlerFunc(handleState)))
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
+		if !method(w, r, http.MethodGet) {
+			return
+		}
 		lastPing.Store(time.Now().UnixMilli())
 		pinged.Store(true)
 		w.Header().Set("Cache-Control", "no-store")
 		io.WriteString(w, "pettracker")
 	})
-	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/api/info", protectAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !method(w, r, http.MethodGet) {
+			return
+		}
 		jsonOut(w, map[string]any{"version": version, "repo": repo, "os": runtime.GOOS, "arch": runtime.GOARCH, "dataDir": dataDir, "dataFile": dataFile})
+	})))
+	mux.Handle("/api/open-folder", requireLocalPost(protectAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := openFolder(dataDir); err != nil {
+			http.Error(w, "Ordner konnte nicht geöffnet werden: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))))
+	mux.Handle("/api/update/check", protectAPI(http.HandlerFunc(handleUpdateCheck)))
+	mux.Handle("/api/update/apply", protectAPI(http.HandlerFunc(handleUpdateApply)))
+	static := http.FileServer(http.FS(sub))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" && r.URL.Query().Get("session") != "" {
+			if !method(w, r, http.MethodGet) || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("session")), []byte(apiToken)) != 1 {
+				http.Error(w, "Sitzung nicht gültig", http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "PetTrackerSession", Value: apiToken, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 86400})
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		static.ServeHTTP(w, r)
 	})
-	mux.HandleFunc("/api/open-folder", func(w http.ResponseWriter, r *http.Request) { openFolder(dataDir); w.WriteHeader(204) })
-	mux.HandleFunc("/api/update/check", handleUpdateCheck)
-	mux.HandleFunc("/api/update/apply", handleUpdateApply)
-	mux.Handle("/", http.FileServer(http.FS(sub)))
 	go func() {
 		for {
 			time.Sleep(2 * time.Second)
@@ -253,8 +348,14 @@ func main() {
 			}
 		}
 	}()
-	if !afterUpdate {
-		go func() { time.Sleep(300 * time.Millisecond); openWindow(fmt.Sprintf("http://127.0.0.1:%d/", port)) }()
+	go http.Serve(ln, mux)
+	url := fmt.Sprintf("http://127.0.0.1:%d/?session=%s", port, apiToken)
+	if runtime.GOOS == "windows" {
+		if err := runDesktopWindow(url); err != nil {
+			showDesktopError(err)
+		}
+		return
 	}
-	http.Serve(ln, mux)
+	openWindow(url)
+	select {}
 }
