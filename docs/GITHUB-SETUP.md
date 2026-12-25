@@ -45,13 +45,13 @@ die neueste Version.
 
 Der Workflow baut die Programme und legt das Release an, sobald du eine Versionsnummer („Tag“) erstellst.
 
-**Im Browser:** *Releases → Draft a new release → Choose a tag →* `v1.2.0` eintippen → **Create new tag** → **Publish release**.
+**Im Browser:** *Releases → Draft a new release → Choose a tag →* `v1.3.0` eintippen → **Create new tag** → **Publish release**.
 (Der Workflow hängt dann die Dateien selbst an. Das Release darf dafür bei der Erstellung leer sein.)
 
 **Mit Git:**
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
 Danach unter **Actions** zuschauen: Der Lauf „Release“ dauert etwa 2 bis 3 Minuten. Fertig ist er, wenn unter **Releases** die Dateien
@@ -69,13 +69,13 @@ stehen.
 ## 6. Update-Funktion testen
 
 1. `PetTracker-windows-amd64.exe` aus dem Release starten – diese Datei kennt dein Repository automatisch.
-2. Eine neue Version veröffentlichen: im Code etwas ändern (oder nur den `CHANGELOG.md` ergänzen), committen und `v1.2.1` taggen.
+2. Eine neue Version veröffentlichen: im Code etwas ändern (oder nur den `CHANGELOG.md` ergänzen), committen und `v1.3.1` taggen.
 3. In der laufenden alten App unter **Einstellungen → Updates → Nach Updates suchen** klicken (oder einfach neu starten): Die App zeigt die Neuerungen und fragt, ob sie aktualisieren soll.
 
 Eine lokal selbst gebaute exe kennt dein Repository nicht. Dort kannst du es unter *Einstellungen → Updates* als `DEIN-NAME/PetTracker` eintragen.
 
 ## 7. Regelmäßig
 
-* **Neue Version:** Änderungen committen, neue Nummer taggen (`v1.2.1`), pushen. Alle installierten Apps bieten das Update an.
+* **Neue Version:** Änderungen committen, neue Nummer taggen (`v1.3.1`), pushen. Alle installierten Apps bieten das Update an.
 * **Release-Notizen:** GitHub erzeugt sie automatisch aus den Änderungen (siehe `.github/release.yml`). Die App zeigt sie im Update-Fenster.
 * **Icon/Logo ändern:** `assets/logo.svg` bearbeiten, daraus `assets/icon.ico` erzeugen und `./assets/build-syso.sh <version>` ausführen.

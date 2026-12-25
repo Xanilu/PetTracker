@@ -20,4 +20,4 @@ go vet ./... && go test ./... # Go-Teil prüfen
 
 ## Versionen veröffentlichen
 
-Siehe [docs/GITHUB-SETUP.md](docs/GITHUB-SETUP.md): Ein Tag wie `v1.2.0` pushen, den Rest macht GitHub Actions.
+Siehe [docs/GITHUB-SETUP.md](docs/GITHUB-SETUP.md): Ein Tag wie `v1.3.0` pushen, den Rest macht GitHub Actions.

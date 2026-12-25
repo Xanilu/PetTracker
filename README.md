@@ -14,8 +14,8 @@ als kleines Programm für deinen PC, ohne Konto, ohne Cloud. Alle Daten bleiben 
 | | |
 |---|---|
 | 🎓 **Einrichtung & Profile** | Beim ersten Start fragt dich die App nach Name, Avatar, Sprache (Deutsch/English) und Ziel. Mehrere Profile mit Profilauswahl und optionaler PIN. |
-| ⏱️ **Sessions & Geld** | Session starten, Käufe und Zwischenstände mit einem Klick eintragen, Ende speichern. Käufe werden automatisch aus dem Gewinn herausgerechnet. Chart pro Session (Wasserfall + Kurve), Tagessatz, € pro Stunde, beste Tageszeit. |
-| 🎒 **Inventar** | Pets (Normal/Neon/Mega, Fly/Ride), Eggs, Tränke, Spielzeug und mehr. Eggs ausbrüten, **Neon- & Mega-Helfer** (4 → 1). |
+| ⏱️ **Sessions & Geld** | Session starten, Käufe und Zwischenstände mit einem Klick eintragen, Ende speichern. Käufe werden automatisch aus dem Gewinn herausgerechnet. Chart pro Session (Wasserfall + Kurve), Tagessatz, € pro Stunde, beste Tageszeit. Die Windows-App bietet zusätzlich eine optionale lokale OCR für den selbst markierten Bucks-Bildschirmbereich. |
+| 🎒 **Inventar** | Pets (Normal/Neon/Mega, Seltenheit, Wachstums-Alter, Fly/Ride), Eggs, Tränke, Spielzeug und mehr. Eggs ausbrüten, **Neon- & Mega-Helfer** (4 → 1). |
 | 🥚 **Eggs & Boxen** | Eggs/Boxen mit Preis und Drop-Chancen anlegen. Die App rechnet aus, wie viele du im Schnitt und mit z. B. 90 % Sicherheit brauchst, inklusive Wahrscheinlichkeits-Kurve. |
 | 🎯 **Event ausreizen** | Ziele pro Pet (z. B. 21 = 1 Mega + 1 Neon + 1 normal), Kaufliste, Kosten, Planer: „Was schaffe ich bis zum Event-Ende bei X Stunden pro Tag?“ |
 | 🤖 **Pip, dein Assistent** | Führt dich durch ein Tutorial, gibt Tipps, kommentiert deine Sessions und macht schlechte Witze. Lässt sich stummschalten. |
@@ -35,6 +35,7 @@ als kleines Programm für deinen PC, ohne Konto, ohne Cloud. Alle Daten bleiben 
 
 Unter Windows öffnet sich ein eigenes PetTracker-Fenster mit Microsoft Edge WebView2, ohne Browser-Adressleiste. Dafür muss die WebView2 Runtime installiert sein. Auf Linux und macOS öffnet sich die Oberfläche im Browser.
 Fehlt die Runtime oder kann das Fenster nicht erstellt werden, zeigt PetTracker eine Fehlermeldung statt einen externen Browser zu öffnen. Schließt du das Fenster, beendet sich das Programm von selbst.
+Über **Mini HUD** lässt sich das Windows-Fenster in ein kompaktes, rahmenloses Always-on-Top-Fenster umschalten. Die optionale Bucks-OCR erfasst nur einen lokal markierten Bildschirmbereich; es gibt keinen Roblox-Speicherzugriff und keine Garantie zur Vereinbarkeit mit Roblox-Regeln.
 
 Für Linux und macOS gibt es ebenfalls Dateien in den Releases (`PetTracker-linux-amd64`, `PetTracker-darwin-arm64`, …);
 sie öffnen die App im Browser.
@@ -44,7 +45,7 @@ sie öffnen die App im Browser.
 * Gespeichert wird in **`PetTracker-Daten.json`** – unter Windows in `%APPDATA%\PetTracker` (oder neben der exe, falls dort schon eine Datei liegt).
 * Bei jedem Start legt die App automatisch ein Backup im Ordner `Backups` an (die letzten 20).
 * In den **Einstellungen** kannst du den Ordner öffnen und Backups speichern oder laden.
-* Es werden **keine Daten ins Internet gesendet**. Die einzige Verbindung ist die Update-Prüfung bei GitHub.
+* Profil- und Sessiondaten bleiben lokal. Zusätzlich lädt die App beim Anzeigen von Katalogbildern die ausgewählten Bilder von Fandom und speichert sie im lokalen Cache `%APPDATA%\PetTracker\cache`; Updates werden bei GitHub geprüft.
 
 ## 🚀 Updates
 
@@ -74,8 +75,8 @@ ohne Programm: `web/index.html` im Browser öffnen (Daten dann im Browser, Backu
 ## 📦 Neue Version veröffentlichen
 
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
 Der Workflow [`release.yml`](.github/workflows/release.yml) führt die Tests aus, baut alle Dateien (Windows, Linux, macOS),
@@ -84,7 +85,7 @@ Wichtig: Die **Versionsnummer kommt aus dem Tag** und das **Repository wird auto
 
 ## 🐾 Adopt Me! Katalog
 
-Der eingebettete Katalog in [`web/pet-catalog.js`](web/pet-catalog.js) enthält 834 Pet- und 43 Egg-Namen aus den Kategorien [Pets](https://adoptme.fandom.com/wiki/Category:Pets) und [Eggs](https://adoptme.fandom.com/wiki/Category:Eggs) des Adopt Me Wiki auf Fandom. Die Vorschaubilder werden von Fandom geladen und nicht mit PetTracker ausgeliefert. Das Wiki ist ein Community-Wiki und nicht die offizielle Website von Adopt Me! oder Uplift Games; die Daten können veralten.
+Der eingebettete Katalog in [`web/pet-catalog.js`](web/pet-catalog.js) enthält 834 Pet- und 43 Egg-Namen aus den Kategorien [Pets](https://adoptme.fandom.com/wiki/Category:Pets) und [Eggs](https://adoptme.fandom.com/wiki/Category:Eggs) des Adopt Me Wiki auf Fandom. Die Vorschaubilder werden von Fandom geladen und in der Windows-App lokal zwischengespeichert, nicht mit PetTracker ausgeliefert. Das Wiki ist ein Community-Wiki und nicht die offizielle Website von Adopt Me! oder Uplift Games; die Daten können veralten.
 
 ## 🪟 Windows-Fenster
 

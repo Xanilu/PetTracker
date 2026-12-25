@@ -261,7 +261,7 @@
   L.CATS = [['pet', '🐾', 'Pet', 'Pet'], ['egg', '🥚', 'Egg', 'Egg'], ['potion', '🧪', 'Trank', 'Potion'], ['toy', '🧸', 'Spielzeug', 'Toy'], ['vehicle', '🛴', 'Fahrzeug', 'Vehicle'], ['wear', '👒', 'Kleidung', 'Clothing'], ['other', '📦', 'Sonstiges', 'Other']];
   L.catEmoji = (c) => (L.CATS.find((x) => x[0] === c) || L.CATS[6])[1];
   L.invAdd = (P, it) => {
-    const key = (x) => [x.cat, x.name.trim().toLowerCase(), x.variant || '', x.fly ? 1 : 0, x.ride ? 1 : 0].join('|');
+    const key = (x) => [x.cat, x.name.trim().toLowerCase(), x.variant || '', x.rarity || '', x.age || '', x.fly ? 1 : 0, x.ride ? 1 : 0].join('|');
     const ex = P.inventory.find((x) => key(x) === key(it));
     if (ex) { ex.qty += it.qty; return ex; }
     const n = Object.assign({ id: L.uid(), qty: 1, value: null, note: '' }, it); P.inventory.push(n); return n;
@@ -283,7 +283,7 @@
 
   // ---------- Zustand ----------
   L.blankState = (lang) => ({ version: 2, settings: { target: 21, currency: '$', eventEnd: '', bonus: false, bonusPct: 25, confidence: 0.9, risk: 'avg', hoursPerDay: null, theme: 'dark' },
-    meta: { onboarded: false, lang: lang || 'de', tutorialDone: false, repo: '', skipVersion: '', lastCheck: 0, pip: true }, boxes: [], pets: [], profiles: [], activeProfile: null });
+    meta: { onboarded: false, lang: lang || 'de', tutorialDone: false, repo: '', skipVersion: '', lastCheck: 0, pip: true, ocr: { enabled: false, rect: null, sessionId: '', lastMoney: null, pendingMoney: null, pendingCount: 0 } }, boxes: [], pets: [], profiles: [], activeProfile: null });
   L.newProfile = (name, color, avatar, features) => ({ id: L.uid(), name, color, avatar: avatar || '🙂', pin: '', features: features || { sessions: true, inventory: true, event: true }, startMoney: null, stock: {}, needs: {}, sessions: [], purchases: [], drops: [], manualMoney: [], inventory: [] });
   L.migrate = (S) => {
     const legacy = !S.meta && S.profiles && S.profiles.length;
@@ -303,6 +303,13 @@
   // Aktionen --------------------------------------------------------------
   L.addPurchase = (P, item, qty, price, ts) => { P.purchases.push({ id: L.uid(), ts, item, qty, unitPrice: price }); };
   L.addDrop = (P, petId, qty, ts) => { P.drops.push({ id: L.uid(), ts, petId, qty }); };
+  L.addOCRCheckpoint = (P, session, money, previousMoney, ts) => {
+    const delta = money - previousMoney;
+    if (delta < 0) L.addPurchase(P, 'other:OCR-Kauf', 1, -delta, ts);
+    session.points = session.points || [];
+    session.points.push({ ts, money });
+    return delta;
+  };
 
   root.Logic = L;
   if (typeof module !== 'undefined') module.exports = L;

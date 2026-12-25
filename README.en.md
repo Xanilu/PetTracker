@@ -9,8 +9,8 @@ inventory, calculate eggs & boxes and max out events – as a small desktop prog
 
 ## Features
 * **Setup & profiles** – name, avatar, language (English/Deutsch) and goals on first start; several profiles, optional PIN.
-* **Sessions & money** – start a session, log purchases and checkpoints with one click, purchases are subtracted from the profit automatically; chart per session, daily rate, per-hour stats, best time of day.
-* **Inventory** – pets (normal/neon/mega, fly/ride), eggs, potions, toys…; hatch eggs; **neon & mega helper** (4 → 1).
+* **Sessions & money** – start a session, log purchases and checkpoints with one click, purchases are subtracted from the profit automatically; chart per session, daily rate, per-hour stats, best time of day. The Windows app also offers optional local OCR for a screen area you select.
+* **Inventory** – pets (normal/neon/mega, rarity, growth age, fly/ride), eggs, potions, toys…; hatch eggs; **neon & mega helper** (4 → 1).
 * **Eggs & boxes** – define price and drop chances; see how many you need on average or with e.g. 90 % certainty, with a probability curve.
 * **Max out an event** – goals per pet, shopping list, costs and a planner: "what can I reach by the event end at X hours per day?"
 * **Pip, your assistant** – tutorial, tips, comments on your sessions and bad jokes (can be muted).
@@ -21,10 +21,11 @@ inventory, calculate eggs & boxes and max out events – as a small desktop prog
 2. Put it in its own folder and double-click it. If Windows SmartScreen warns you (the program is unsigned) choose **More info → Run anyway**.
 
 On Windows, PetTracker opens in its own window using Microsoft Edge WebView2 (no browser tab). The WebView2 Runtime must be installed; if the window cannot be created, PetTracker reports the error instead of opening an external browser.
+Use **Mini HUD** to switch to a compact, borderless, always-on-top window. Optional Bucks OCR reads only a locally selected screen area; it does not access Roblox memory and no compatibility with Roblox rules is guaranteed.
 Linux/macOS builds are in the releases too (they open the app in your browser).
 
 ## Your data
-Stored in `PetTracker-Daten.json` (Windows: `%APPDATA%\PetTracker`). A backup is created on every start. Nothing is sent to the internet except the update check against GitHub.
+Stored in `PetTracker-Daten.json` (Windows: `%APPDATA%\PetTracker`). A backup is created on every start. Profile and session data stays local. When catalog images are displayed, the app downloads them from Fandom and stores them in `%APPDATA%\PetTracker\cache`; updates are checked against GitHub.
 
 ## Build
 ```bash
@@ -34,6 +35,6 @@ node tests/logic.test.js && go test ./...
 ```
 
 ## Publish a release
-`git tag v1.2.0 && git push origin v1.2.0` – the workflow builds all platforms, creates checksums and a GitHub release. Installed apps then offer the update.
+`git tag v1.3.0 && git push origin v1.3.0` – the workflow builds all platforms, creates checksums and a GitHub release. Installed apps then offer the update.
 
 MIT licensed. Fan project, not affiliated with Adopt Me or Uplift Games.

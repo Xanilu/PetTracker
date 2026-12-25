@@ -116,6 +116,12 @@
   function pSettings() {
     const s = S(), p = A.P(), st = s.settings, m = s.meta, f = p.features, info = A.info, srv = A.getMode() === 'server', TT = I18n.T;
     const b = (path) => `data-bind="${path}"`, chk = (path, v, label) => `<label class="row" style="gap:10px;padding:5px 0"><input type="checkbox" ${b(path)} ${v ? 'checked' : ''}> ${label}</label>`;
+    const ocr = Object.assign({ enabled: false, rect: null }, m.ocr || {});
+    const ocrCard = srv && info.os === 'windows' ? `<div class="card"><h3>🔎 Live-Bucks-Erkennung (optional)</h3>
+      <div class="hint">${TT('PetTracker liest ausschließlich den von dir markierten Bildschirmausschnitt lokal mit Windows-OCR. Es gibt keinen Zugriff auf Roblox-Speicher. Eine Garantie zur Vereinbarkeit mit Roblox-Regeln kann nicht gegeben werden.', 'PetTracker reads only the screen area you select, locally with Windows OCR. It does not access Roblox memory. Compatibility with Roblox rules cannot be guaranteed.')}</div>
+      <div class="row wrap" style="margin-top:10px"><button class="btn" data-act="ocrCalibrate">▣ ${TT('Bereich durch Ziehen festlegen', 'Select area by dragging')}</button>
+      ${ocr.rect ? `<span class="chip">${ocr.rect.width} × ${ocr.rect.height} px</span><button class="btn ${ocr.enabled ? 'bad' : 'good'}" data-act="ocrToggle" data-v="${ocr.enabled ? '0' : '1'}">${ocr.enabled ? TT('OCR deaktivieren', 'Disable OCR') : TT('OCR aktivieren', 'Enable OCR')}</button>` : `<span class="chip">${TT('Noch kein Bereich festgelegt', 'No area selected yet')}</span>`}</div>
+      <div class="hint" style="margin-top:8px">${esc(ui.ocrStatus || (ocr.enabled ? TT('Aktiv – wird nur während einer Session abgefragt.', 'Enabled – only polled during a session.') : TT('Deaktiviert', 'Disabled')))}</div></div>` : '';
     const u = ui.upd, uTxt = !u ? '' : u.error ? `<span class="neg">${esc(u.error)}</span>` : u.available ? `<span class="chip good">🚀 v${esc(u.latest)} ${TT('verfügbar', 'available')}</span> <button class="btn pri sm" data-act="showUpdate">${TT('Details & aktualisieren', 'Details & update')}</button>` : `<span class="pos">✓ ${TT('Du hast die neueste Version', 'You have the latest version')}</span>`;
     return `<div class="grid g2"><div class="card"><h3>⚙️ Allgemein</h3>
         <div class="two"><div class="field"><label>Sprache / Language</label><select ${b('meta.lang')}><option value="de" ${m.lang === 'de' ? 'selected' : ''}>🇩🇪 Deutsch</option><option value="en" ${m.lang === 'en' ? 'selected' : ''}>🇬🇧 English</option></select></div>
@@ -129,6 +135,7 @@
         <div class="field"><label>${TT('Was soll angezeigt werden?', 'What should be shown?')}</label>${chk('@features.sessions', f.sessions, '📊 ' + TT('Sessions & Geld', 'Sessions & money'))}${chk('@features.inventory', f.inventory, '🎒 ' + TT('Inventar & Eggs', 'Inventory & eggs'))}${chk('@features.event', f.event, '🎯 ' + TT('Event ausreizen (Ziele, Eggs/Boxen, Planer)', 'Max out an event (goals, eggs/boxes, planner)'))}</div>
         ${chk('meta.pip', m.pip !== false, '🤖 ' + TT('Pip darf Kommentare und Witze machen', 'Pip may make comments and jokes'))}
         <div class="row wrap" style="margin-top:8px"><button class="btn" data-act="tour">🎓 ${TT('Tutorial nochmal ansehen', 'Replay tutorial')}</button><button class="btn" data-act="newProfile">＋ ${TT('Weiteres Profil', 'Add profile')}</button>${s.profiles.length > 1 ? `<button class="btn bad" data-act="delProfile">${TT('Dieses Profil löschen', 'Delete this profile')}</button>` : ''}</div></div></div>
+      ${ocrCard}
       <div class="grid g2"><div class="card" id="updCard"><h3>🚀 Updates</h3><div class="row sb"><span>${TT('Installierte Version', 'Installed version')}</span><b>${info.version === 'dev' ? 'dev' : 'v' + esc(info.version)}</b></div>
         ${srv ? `${info.repo ? `<div class="row sb"><span class="mut">GitHub</span><span>${esc(info.repo)}</span></div>` : `<div class="field" style="margin-top:10px"><label>${TT('GitHub-Repository für Updates (besitzer/name)', 'GitHub repository for updates (owner/name)')}</label><input type="text" ${b('meta.repo')} value="${esc(m.repo)}" placeholder="besitzer/PetTracker"></div>`}
         <div class="row wrap" style="margin-top:10px"><button class="btn pri" data-act="checkUpdate">🔄 ${TT('Nach Updates suchen', 'Check for updates')}</button>${uTxt}</div>
@@ -144,8 +151,22 @@
   const NAV = [['dashboard', '📊', 'Übersicht', () => true], ['sessions', '⏱️', 'Sessions', (f) => f.sessions], ['pets', '🐾', 'Pets', (f) => f.event], ['inventar', '🎒', 'Inventar', (f) => f.inventory], ['boxen', '🎁', 'Eggs & Boxen', (f) => f.event], ['planer', '🎯', 'Planer', (f) => f.event], ['stats', '📈', 'Statistik', (f) => f.sessions], ['history', '🗂️', 'Verlauf', () => true], ['settings', '⚙️', 'Einstellungen', () => true]];
   const PAGES = { dashboard: P1.pDashboard, sessions: P1.pSessions, pets: pPets, inventar: window.PagesInv.pInventar, boxen: pBoxen, planer: pPlaner, stats: pStats, history: pHistory, settings: pSettings };
   const allowed = (r, f) => { const n = NAV.find((x) => x[0] === r); return !!n && n[3](f); };
+  function miniHUD() {
+    const p = A.P(), s = S(), active = L.activeSession(p), eggs = s.boxes.filter((box) => box.kind === 'egg');
+    const timer = active ? `<span data-timer="${active.startTs}">00:00:00</span>` : `<span>${I18n.T('Keine Session', 'No session')}</span>`;
+    const eggOptions = eggs.map((egg) => `<option value="${esc(egg.id)}">${esc(egg.name)} · ${A.M(egg.price)}</option>`).join('');
+    return `<div class="mini-hud"><div class="mini-hud-head">🐾 PetTracker HUD <span class="sp"></span><button class="btn sm ghost" data-act="restoreHUD" title="${I18n.T('Normale Ansicht', 'Return to full window')}">↗</button></div>
+      <div class="mini-hud-stats"><span>⏱ <b>${timer}</b></span><span class="sp"></span><span>💵 <b data-hud-rate>–</b></span></div>
+      <div class="mini-hud-actions">${eggs.length ? `<select id="hudEggSelect" aria-label="${I18n.T('Egg auswählen', 'Select egg')}">${eggOptions}</select>` : ''}
+        <button class="btn" data-act="hudEgg" ${eggs.length ? '' : 'disabled'}>＋1 Egg</button>
+        <button class="btn" data-act="hudPurchase">＋1 Kauf</button>
+        <button class="btn pri" data-act="hudSession">${active ? '⏹ Stop' : '▶ Start'}</button></div></div>`;
+  }
+
   function shell(body) {
+    if (ui.hud) return miniHUD();
     const s = S(), route = A.getRoute(), p = A.P(), f = p.features, dl = L.daysLeft(s, A.getNow()), TT = I18n.T;
+    const hudButton = A.getMode() === 'server' && A.info.os === 'windows' ? '<button class="btn sm" data-act="miniHUD">▣ Mini HUD</button>' : '';
     const upd = ui.upd && ui.upd.available && s.meta.skipVersion !== ui.upd.latest ? `<div class="upd-banner">🚀 ${TT('Update verfügbar', 'Update available')}: <b>v${esc(ui.upd.latest)}</b><button class="btn sm pri" data-act="showUpdate">${TT('Ansehen', 'View')}</button></div>` : '';
     return `<div class="app"><aside class="side"><div class="logo"><div class="mark">🐾</div><div>PetTracker<small>${TT('Dein Spiel-Tracker', 'Your game tracker')}</small></div></div>
       <div class="who">${s.profiles.map((q) => `<button class="${q.id === p.id ? 'on' : ''}" data-act="profile" data-id="${q.id}" title="${esc(q.name)}"><i style="background:${q.color}"></i>${esc(q.avatar)} ${esc(q.name)}</button>`).join('')}</div>
@@ -153,13 +174,19 @@
       <div class="foot">${f.event && s.settings.eventEnd ? `🗓️ Event noch <b>${L.num1(dl)}</b> Tage<br>` : ''}<a class="link" data-act="switchProfile">🔄 ${TT('Profil wechseln', 'Switch profile')}</a><br><span id="saved">✓ gespeichert</span> · ${A.info.version === 'dev' ? 'dev' : 'v' + esc(A.info.version)}</div></aside>
       <main class="main">${upd}<div class="top"><h1>${TITLES[route]}<small>${esc(p.name)}</small></h1>
         <button class="btn sm ghost" data-act="undo" title="Strg+Z" ${A.undoLen() ? '' : 'disabled'}>↶ Rückgängig</button>
-        ${f.event || f.sessions ? '<button class="btn" data-act="buy">🛒 Kauf</button>' : ''}${f.event ? '<button class="btn" data-act="boxopen">🎁 Egg/Box</button>' : ''}${f.inventory && !f.event && !f.sessions ? '<button class="btn pri" id="topAdd" data-act="addItem">＋ Item</button>' : ''}${f.sessions || f.event ? '<button class="btn pri" data-act="money">💰 Geld</button>' : ''}</div>
+        ${f.event || f.sessions ? '<button class="btn" data-act="buy">🛒 Kauf</button>' : ''}${f.event ? '<button class="btn" data-act="boxopen">🎁 Egg/Box</button>' : ''}${f.inventory && !f.event && !f.sessions ? '<button class="btn pri" id="topAdd" data-act="addItem">＋ Item</button>' : ''}${f.sessions || f.event ? '<button class="btn pri" data-act="money">💰 Geld</button>' : ''}${hudButton}</div>
         <div class="view" id="view">${body}</div></main></div>`;
   }
   const doneSets = {};
   function render() {
     const S_ = S(); if (!S_.profiles.length) { document.getElementById('root').innerHTML = '<div class="onb-bg"></div>'; return; }
     A.setNow(); A.setAccent(); I18n.set(S_.meta.lang);
+    document.body.classList.toggle('hud-mode', ui.hud === true);
+    if (ui.hud) {
+      document.getElementById('root').innerHTML = miniHUD();
+      updateTimers();
+      return;
+    }
     let route = A.getRoute(); const f = A.P().features;
     if (!allowed(route, f)) { route = 'dashboard'; A.setRoute(route); if (location.hash !== '#dashboard') history.replaceState(null, '', '#dashboard'); }
     const old = document.getElementById('view'); const sc = old && lastRoute === route ? old.scrollTop : 0;
@@ -186,10 +213,101 @@
     });
     animate = false;
   }
-  function updateTimers() { document.querySelectorAll('[data-timer]').forEach((el) => { const d = Date.now() - +el.dataset.timer, s = Math.floor(d / 1000); el.textContent = `${L.pad(Math.floor(s / 3600))}:${L.pad(Math.floor(s / 60) % 60)}:${L.pad(s % 60)}`; }); }
+  function updateTimers() {
+    document.querySelectorAll('[data-timer]').forEach((el) => { const d = Date.now() - +el.dataset.timer, s = Math.floor(d / 1000); el.textContent = `${L.pad(Math.floor(s / 3600))}:${L.pad(Math.floor(s / 60) % 60)}:${L.pad(s % 60)}`; });
+    const rate = document.querySelector('[data-hud-rate]');
+    if (rate) {
+      const active = L.activeSession(A.P()), stats = active ? L.sessionStats(A.P(), active, Date.now()) : null;
+      rate.textContent = stats && stats.perHour != null ? A.M(stats.perHour) + ' / h' : '–';
+    }
+  }
 
   // ---------- Events ----------
   const find = (arr, id) => arr.find((x) => x.id === id);
+  const toastError = (error) => A.toast(esc(error && error.message ? error.message : String(error)));
+  async function setHUDMode(mini) {
+    const response = await fetch(mini ? '/api/window/hud' : '/api/window/restore', { method: 'POST' });
+    if (!response.ok) throw new Error((await response.text()) || 'Fenstermodus konnte nicht geändert werden.');
+    ui.hud = mini;
+    document.body.classList.toggle('hud-mode', mini);
+    render();
+  }
+  async function restoreForHUDAction(action) {
+    try { await setHUDMode(false); action(); } catch (error) { toastError(error); }
+  }
+  async function calibrateOCR() {
+    try {
+      const response = await fetch('/api/ocr/calibrate', { method: 'POST' });
+      if (!response.ok) throw new Error((await response.text()) || 'OCR-Bereich konnte nicht festgelegt werden.');
+      const result = await response.json();
+      A.act(() => {
+        S().meta.ocr = Object.assign({ enabled: false, sessionId: '', lastMoney: null, pendingMoney: null, pendingCount: 0 }, S().meta.ocr || {}, { enabled: false, rect: result.rect, sessionId: '', lastMoney: null, pendingMoney: null, pendingCount: 0 });
+      }, 'OCR-Bereich gespeichert');
+    } catch (error) { toastError(error); }
+  }
+  let ocrInFlight = false, lastOCRError = '', ocrPending = { sessionId: '', money: null, count: 0 };
+  async function pollOCR() {
+    if (ocrInFlight || A.getMode() !== 'server' || A.info.os !== 'windows') return;
+    const state = S(), config = Object.assign({ enabled: false, sessionId: '', lastMoney: null }, state.meta.ocr || {}), session = L.activeSession(A.P());
+    if (!config || !config.enabled || !session) return;
+    ocrInFlight = true;
+    try {
+      const response = await fetch('/api/ocr/read', { method: 'POST' });
+      if (!response.ok) {
+        const message = (await response.text()) || 'Live-Bucks-Erkennung fehlgeschlagen.';
+        ocrPending = { sessionId: '', money: null, count: 0 };
+        ui.ocrStatus = message;
+        if (lastOCRError !== message) A.toast(esc(message));
+        lastOCRError = message;
+        return;
+      }
+      const result = await response.json();
+      if (!Number.isSafeInteger(result.bucks) || result.bucks < 0) throw new Error('OCR lieferte keinen gültigen Bucks-Kontostand.');
+      lastOCRError = '';
+      ui.ocrStatus = `OCR aktiv · ${result.bucks} Bucks erkannt`;
+      if (config.sessionId !== session.id || config.lastMoney == null) {
+        ocrPending = { sessionId: session.id, money: null, count: 0 };
+        A.act(() => {
+          const current = S().meta.ocr;
+          current.sessionId = session.id;
+          current.lastMoney = result.bucks;
+          current.pendingMoney = null;
+          current.pendingCount = 0;
+        }, `OCR-Ausgangswert: ${result.bucks} Bucks`);
+        return;
+      }
+      if (result.bucks === config.lastMoney) {
+        ocrPending = { sessionId: session.id, money: null, count: 0 };
+        return;
+      }
+      if (ocrPending.sessionId !== session.id || ocrPending.money !== result.bucks) {
+        ocrPending = { sessionId: session.id, money: result.bucks, count: 1 };
+        return;
+      }
+      ocrPending.count++;
+      if (ocrPending.count < 2) return;
+      const delta = result.bucks - config.lastMoney, now = Date.now();
+      const active = L.activeSession(A.P());
+      if (!active || active.id !== session.id) return;
+      A.act(() => {
+        const current = S().meta.ocr, profile = A.P(), activeSession = L.activeSession(profile);
+        if (!activeSession || activeSession.id !== session.id) return;
+        L.addOCRCheckpoint(profile, activeSession, result.bucks, config.lastMoney, now);
+        current.lastMoney = result.bucks;
+        current.pendingMoney = null;
+        current.pendingCount = 0;
+      }, delta < 0 ? `OCR-Kauf: ${-delta} Bucks` : `OCR: +${delta} Bucks`);
+      ocrPending = { sessionId: session.id, money: null, count: 0 };
+    } catch (error) {
+      const message = error.message || 'Live-Bucks-Erkennung fehlgeschlagen.';
+      ocrPending = { sessionId: '', money: null, count: 0 };
+      ui.ocrStatus = message;
+      if (lastOCRError !== message) A.toast(esc(message));
+      lastOCRError = message;
+    } finally {
+      ocrInFlight = false;
+    }
+  }
   const ACT = {
     undo: () => A.doUndo(), close: () => { const m = document.getElementById('modal'); if (m) m.remove(); },
     nav: (d) => { location.hash = d.id; }, profile: (d) => A.act(() => { S().activeProfile = d.id; }),
@@ -211,6 +329,25 @@
     loadExample: () => A.act(() => { const E = Onb.EXAMPLE, s = S(); for (const b of E.boxes) if (!s.boxes.find((x) => x.id === b.id)) s.boxes.push(JSON.parse(JSON.stringify(b))); for (const pt of E.pets) if (!s.pets.find((x) => x.id === pt.id)) s.pets.push(JSON.parse(JSON.stringify(pt))); if (!A.P().features.event) A.P().features.event = true; }, 'Beispiel geladen 🧪'),
     switchProfile: () => Onb.picker(), tour: () => { document.getElementById('modal') && document.getElementById('modal').remove(); location.hash = 'dashboard'; setTimeout(() => Pip.tour(), 150); },
     openFolder: () => fetch('/api/open-folder', { method: 'POST' }), checkUpdate: () => checkUpdate(true), showUpdate: () => ui.upd && showUpdateModal(ui.upd),
+    miniHUD: () => setHUDMode(true).catch(toastError), restoreHUD: () => setHUDMode(false).catch(toastError),
+    hudEgg: () => {
+      const select = document.getElementById('hudEggSelect'), box = S().boxes.find((item) => item.id === (select && select.value));
+      if (!box) { A.toast('Kein Egg zum schnellen Eintragen verfügbar.'); return; }
+      A.act(() => L.addPurchase(A.P(), 'box:' + box.id, 1, box.price, Date.now()), `1× ${esc(box.name)} eingetragen`);
+    },
+    hudPurchase: () => restoreForHUDAction(() => A.dlgPurchase()),
+    hudSession: () => restoreForHUDAction(() => L.activeSession(A.P()) ? A.dlgEndSession() : A.dlgStartSession()),
+    ocrCalibrate: () => calibrateOCR(),
+    ocrToggle: (d) => A.act(() => {
+      const state = S();
+      state.meta.ocr = Object.assign({ rect: null, enabled: false, sessionId: '', lastMoney: null, pendingMoney: null, pendingCount: 0 }, state.meta.ocr || {});
+      const ocr = state.meta.ocr;
+      ocr.enabled = d.v === '1';
+      ocr.sessionId = '';
+      ocr.lastMoney = null;
+      ocr.pendingMoney = null;
+      ocr.pendingCount = 0;
+    }, d.v === '1' ? 'Live-Bucks-Erkennung aktiviert' : 'Live-Bucks-Erkennung deaktiviert'),
     pin: () => dlgPin(),
   };
   document.addEventListener('click', (e) => {
@@ -292,6 +429,7 @@
     const s0 = S();
     render();
     setInterval(updateTimers, 1000);
+    if (A.getMode() === 'server' && A.info.os === 'windows') setInterval(pollOCR, 3000);
     setInterval(() => { if (!document.getElementById('modal') && !document.getElementById('onb') && !Pip.isTouring()) { A.setNow(); render(); } }, 60000);
     if (A.getMode() === 'server') setInterval(() => fetch('/api/ping').catch(() => {}), 3000);
     if (!s0.meta.onboarded) Onb.start();
@@ -303,6 +441,6 @@
     }
     window.__ready = true;
     const q = new URLSearchParams(location.search).get('demo');
-    if (q) { const d = { buy: () => A.dlgPurchase(), box: () => A.dlgBox(), money: () => A.dlgMoney(), start: () => A.dlgStartSession(), detail: () => A.dlgSessionDetail('s7'), detail4: () => A.dlgSessionDetail('s4'), pet: () => A.dlgPet(), onb: () => Onb.start(), picker: () => Onb.picker(), tour: () => Pip.tour(), pip: () => Pip.say('Hi! Ich bin Pip. Dein Inventar sagt „Bitte nicht noch mehr“, ich sage „Wie viele passen noch rein?“', { mood: 'sassy', force: true, stay: true }), item: () => A.dlgItem(), upd: () => showUpdateModal({ current: '1.1.0', latest: '1.2.0', notes: '- Neu: Wochenplaner\n- Verbessert: Statistik\n- Fix: Boxen-Rechner', assetFound: true }) }[q]; if (d) d(); }
+    if (q) { const d = { buy: () => A.dlgPurchase(), box: () => A.dlgBox(), money: () => A.dlgMoney(), start: () => A.dlgStartSession(), detail: () => A.dlgSessionDetail('s7'), detail4: () => A.dlgSessionDetail('s4'), pet: () => A.dlgPet(), onb: () => Onb.start(), picker: () => Onb.picker(), tour: () => Pip.tour(), pip: () => Pip.say('Hi! Ich bin Pip. Dein Inventar sagt „Bitte nicht noch mehr“, ich sage „Wie viele passen noch rein?“', { mood: 'sassy', force: true, stay: true }), item: () => A.dlgItem(), upd: () => showUpdateModal({ current: '1.2.0', latest: '1.3.0', notes: '- Neu: Mini HUD und lokale Bucks-OCR\n- Verbessert: Adopt-Me-Katalog', assetFound: true }) }[q]; if (d) d(); }
   })();
 })();

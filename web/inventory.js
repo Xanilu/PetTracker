@@ -4,14 +4,21 @@
   const A = window.__app, L = A.L, T = I18n.T, esc = A.C.esc, ui = A.ui;
   ui.invQ = ''; ui.invCat = 'all';
   const S = () => A.S, P = () => A.P();
+  const RARITIES = ['Common', 'Uncommon', 'Rare', 'Ultra-Rare', 'Legendary'];
+  const AGES = ['Newborn', 'Junior', 'Pre-Teen', 'Teen', 'Post-Teen', 'Full Grown'];
+  const rarityClass = (value) => {
+    const rarity = RARITIES.find((item) => item === value);
+    return rarity ? 'rarity-' + rarity.toLowerCase().replace(/[^a-z]+/g, '-') : '';
+  };
+  const imageSrc = (url) => url && A.getMode() === 'server' ? '/api/img-cache?url=' + encodeURIComponent(url) : url;
   const catName = (c) => { const x = L.CATS.find((q) => q[0] === c) || L.CATS[6]; return T(x[2], x[3]); };
   const field = (l, i) => `<div class="field"><label>${l}</label>${i}</div>`;
   const VAR = { normal: ['Normal', 'Normal', ''], neon: ['✨ Neon', '✨ Neon', 'var(--good)'], mega: ['🌈 Mega', '🌈 Mega', 'var(--violet)'] };
 
   function card(x) {
     const v = VAR[x.variant || 'normal'];
-    return `<div class="inv ${x.variant || ''}"><div class="inv-em">${x.image ? `<img src="${esc(x.image)}" alt="${esc(x.name)}" loading="lazy">` : (x.emoji || L.catEmoji(x.cat))}</div><div class="inv-nm">${esc(x.name)}</div>
-      <div class="inv-sub"><span class="chip">${catName(x.cat)}</span>${x.cat === 'pet' && x.variant !== 'normal' ? `<span class="chip vio">${T(v[0], v[1])}</span>` : ''}${x.fly ? '<span class="chip">F</span>' : ''}${x.ride ? '<span class="chip">R</span>' : ''}${x.value ? `<span class="chip">${A.K(x.value)}</span>` : ''}</div>
+    return `<div class="inv ${x.variant || ''} ${x.cat === 'pet' ? rarityClass(x.rarity) : ''}"><div class="inv-em">${x.image ? `<img src="${esc(imageSrc(x.image))}" alt="${esc(x.name)}" loading="lazy">` : (x.emoji || L.catEmoji(x.cat))}</div><div class="inv-nm">${esc(x.name)}</div>
+      <div class="inv-sub"><span class="chip">${catName(x.cat)}</span>${x.cat === 'pet' && x.variant !== 'normal' ? `<span class="chip vio">${T(v[0], v[1])}</span>` : ''}${x.cat === 'pet' && x.rarity ? `<span class="chip">${esc(x.rarity)}</span>` : ''}${x.cat === 'pet' && x.age ? `<span class="chip">${esc(x.age)}</span>` : ''}${x.fly ? '<span class="chip">F</span>' : ''}${x.ride ? '<span class="chip">R</span>' : ''}${x.value ? `<span class="chip">${A.K(x.value)}</span>` : ''}</div>
       ${x.note ? `<div class="hint" style="margin-top:6px">${esc(x.note)}</div>` : ''}
       <div class="inv-qty"><button data-inv="dec" data-id="${x.id}">−</button><b>${x.qty}</b><button data-inv="inc" data-id="${x.id}">+</button><span style="flex:1"></span><button class="btn sm ghost" data-inv="edit" data-id="${x.id}">✏️</button></div></div>`;
   }
@@ -47,36 +54,54 @@
 
   // ---------- Dialoge ----------
   function dlgItem(edit, pre) {
-    const x = edit || Object.assign({ cat: 'pet', name: '', emoji: '', variant: 'normal', fly: false, ride: false, qty: 1, value: '', note: '' }, pre || {});
-    let catalogOpen = !edit, catalogQuery = '';
+    const x = edit || Object.assign({ cat: 'pet', name: '', emoji: '', variant: 'normal', rarity: '', age: '', fly: false, ride: false, qty: 1, value: '', note: '' }, pre || {});
+    let catalogOpen = !edit, catalogQuery = '', catalogFilter = x.cat === 'egg' ? 'egg' : 'all', catalogCategory = x.cat;
     const catalogMarkup = (cat) => {
       const q = catalogQuery.trim().toLocaleLowerCase();
-      const all = (window.PET_CATALOG || []).map((item, index) => ({ item, index })).filter(({ item }) => (cat === 'pet' ? item.kind === 'pet' : item.kind === 'egg') && (!q || item.name.toLocaleLowerCase().includes(q)));
-      return `<div class="pet-catalog-grid">${all.map(({ item, index }) => `<button type="button" class="pet-catalog-item" data-catalog-item="${index}" title="${esc(item.name)}">${item.image ? `<img src="${esc(item.image)}" alt="" loading="lazy">` : '<span>🐾</span>'}<span>${esc(item.name)}</span></button>`).join('') || `<div class="hint">${T('Keine Treffer.', 'No matches.')}</div>`}</div><div class="hint">${all.length} ${T('Treffer', 'matches')}</div>`;
+      const catalog = window.PET_CATALOG || [];
+      const pets = catalog.filter((item) => item.kind === 'pet').length, eggs = catalog.filter((item) => item.kind === 'egg').length;
+      const all = catalog.map((item, index) => ({ item, index })).filter(({ item }) => (catalogFilter === 'all' || item.kind === catalogFilter) && (!q || item.name.toLocaleLowerCase().includes(q)));
+      return `<div class="seg pet-catalog-tabs">${[['all', T('Alle', 'All')], ['pet', `Pets (${pets})`], ['egg', `Eggs (${eggs})`]].map(([key, label]) => `<button type="button" class="${catalogFilter === key ? 'on' : ''}" data-catalog-filter="${key}">${label}</button>`).join('')}</div>
+        <div class="pet-catalog-grid">${all.map(({ item, index }) => `<button type="button" class="pet-catalog-item" data-catalog-item="${index}" title="${esc(item.name)}">${item.image ? `<img src="${esc(imageSrc(item.image))}" alt="" loading="lazy">` : '<span>🐾</span>'}<span>${esc(item.name)}</span></button>`).join('') || `<div class="hint">${T('Keine Treffer.', 'No matches.')}</div>`}</div><div class="hint">${all.length} ${T('Treffer', 'matches')}</div>`;
     };
     A.modal({
       title: edit ? T('Item bearbeiten', 'Edit item') : '＋ ' + T('Neues Item', 'New item'),
       body: `<div class="two">${field(T('Kategorie', 'Category'), `<select name="cat">${L.CATS.map((c) => `<option value="${c[0]}" ${x.cat === c[0] ? 'selected' : ''}>${c[1]} ${T(c[2], c[3])}</option>`).join('')}</select>`)}${field(T('Menge', 'Quantity'), `<input type="number" name="qty" value="${x.qty}" min="0" step="1">`)}</div>
         <div class="two">${field('Name', `<input type="text" name="name" value="${esc(x.name)}" placeholder="${T('z. B. Shadow Dragon', 'e.g. Shadow Dragon')}" list="invNames">`)}${field('Emoji', `<input type="text" name="emoji" value="${esc(x.emoji)}" placeholder="${L.catEmoji(x.cat)}">`)}</div>
         <input type="hidden" name="image" value="${esc(x.image || '')}">
-        <div id="catalogTools" class="catalog-tools"><button type="button" class="btn sm" id="catalogToggle">🐾 ${T('Adopt Me! Pet- & Egg-Katalog', 'Adopt Me! pet & egg catalogue')}</button><div id="catalogPanel" ${catalogOpen ? '' : 'hidden'}><input type="search" id="catalogSearch" placeholder="🔎 ${T('Name suchen…', 'Search names…')}" value="${esc(catalogQuery)}"><div id="catalogResults">${catalogMarkup(x.cat)}</div><div class="hint">${T('Namen und Vorschaubilder: Adopt Me Wiki / Fandom.', 'Names and previews: Adopt Me Wiki / Fandom.')}</div></div></div>
+        <div id="catalogTools" class="catalog-tools" style="${x.cat === 'pet' || x.cat === 'egg' ? '' : 'display:none'}"><button type="button" class="btn sm" id="catalogToggle">🐾 ${T('Adopt Me! Pet- & Egg-Katalog', 'Adopt Me! pet & egg catalogue')}</button><div id="catalogPanel" ${catalogOpen ? '' : 'hidden'}><input type="search" id="catalogSearch" name="catalogSearch" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="🔎 ${T('Name suchen…', 'Search names…')}" value="${esc(catalogQuery)}"><div id="catalogResults">${catalogMarkup(x.cat)}</div><div class="hint">${T('Namen und Vorschaubilder: Adopt Me Wiki / Fandom.', 'Names and previews: Adopt Me Wiki / Fandom.')}</div></div></div>
         <datalist id="invNames">${[...new Set(P().inventory.map((i) => i.name))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-        <div id="f_pet"><div class="two">${field(T('Stufe', 'Stage'), `<select name="variant"><option value="normal" ${x.variant === 'normal' ? 'selected' : ''}>Normal</option><option value="neon" ${x.variant === 'neon' ? 'selected' : ''}>✨ Neon</option><option value="mega" ${x.variant === 'mega' ? 'selected' : ''}>🌈 Mega</option></select>`)}
+        <div id="f_pet" style="${x.cat === 'pet' ? '' : 'display:none'}"><div class="two">${field(T('Stufe', 'Stage'), `<select name="variant"><option value="normal" ${x.variant === 'normal' ? 'selected' : ''}>Normal</option><option value="neon" ${x.variant === 'neon' ? 'selected' : ''}>✨ Neon</option><option value="mega" ${x.variant === 'mega' ? 'selected' : ''}>🌈 Mega</option></select>`)}
           <div class="field"><label>${T('Eigenschaften', 'Properties')}</label><div class="row" style="gap:18px;height:42px"><label class="row" style="gap:6px"><input type="checkbox" name="fly" ${x.fly ? 'checked' : ''}> Fly</label><label class="row" style="gap:6px"><input type="checkbox" name="ride" ${x.ride ? 'checked' : ''}> Ride</label></div></div></div></div>
+        <div id="f_pet_meta" style="${x.cat === 'pet' ? '' : 'display:none'}"><div class="two">${field(T('Seltenheit', 'Rarity'), `<select name="rarity"><option value="">${T('Nicht festgelegt', 'Not set')}</option>${RARITIES.map((rarity) => `<option value="${rarity}" ${x.rarity === rarity ? 'selected' : ''}>${rarity}</option>`).join('')}</select>`)}
+          ${field(T('Wachstums-Alter', 'Growth age'), `<select name="age"><option value="">${T('Nicht festgelegt', 'Not set')}</option>${AGES.map((age) => `<option value="${age}" ${x.age === age ? 'selected' : ''}>${age}</option>`).join('')}</select>`)}</div></div>
         <div class="two">${field(T('Wert pro Stück (optional)', 'Value each (optional)'), `<input type="number" name="value" value="${x.value || ''}" min="0">`)}${field(T('Notiz (optional)', 'Note (optional)'), `<input type="text" name="note" value="${esc(x.note || '')}">`)}</div>`,
       extraBtn: edit ? `<button class="btn bad" id="mdel">${T('Löschen', 'Delete')}</button>` : '',
       onInput: (v, el) => {
         el.querySelector('#f_pet').style.display = v.cat === 'pet' ? '' : 'none';
+        el.querySelector('#f_pet_meta').style.display = v.cat === 'pet' ? '' : 'none';
         el.querySelector('#catalogTools').style.display = (v.cat === 'pet' || v.cat === 'egg') ? '' : 'none';
-        const results = el.querySelector('#catalogResults');
-        if (results && catalogOpen) results.innerHTML = catalogMarkup(v.cat);
+        if (v.cat !== catalogCategory) {
+          catalogCategory = v.cat;
+          catalogFilter = v.cat === 'egg' ? 'egg' : 'pet';
+          const results = el.querySelector('#catalogResults');
+          if (results && catalogOpen) results.innerHTML = catalogMarkup(v.cat);
+        }
       },
       onOpen: (el) => {
         el.querySelector('#catalogToggle').onclick = () => { catalogOpen = !catalogOpen; el.querySelector('#catalogPanel').hidden = !catalogOpen; if (catalogOpen) el.querySelector('#catalogSearch').focus(); };
         el.querySelector('#catalogSearch').oninput = (e) => { catalogQuery = e.target.value; el.querySelector('#catalogResults').innerHTML = catalogMarkup(el.querySelector('[name=cat]').value); };
         el.querySelector('#catalogResults').onclick = (e) => {
+          const tab = e.target.closest('[data-catalog-filter]');
+          if (tab) {
+            catalogFilter = tab.dataset.catalogFilter;
+            el.querySelector('#catalogResults').innerHTML = catalogMarkup(el.querySelector('[name=cat]').value);
+            I18n.apply(el.querySelector('#catalogResults'));
+            return;
+          }
           const b = e.target.closest('[data-catalog-item]'); if (!b) return;
           const chosen = (window.PET_CATALOG || [])[+b.dataset.catalogItem]; if (!chosen) return;
+          catalogFilter = chosen.kind;
           el.querySelector('[name=cat]').value = chosen.kind;
           el.querySelector('[name=name]').value = chosen.name;
           el.querySelector('[name=emoji]').value = chosen.kind === 'egg' ? '🥚' : '🐾';
@@ -87,7 +112,7 @@
       },
       onOk: (v) => {
         if (!v.name.trim()) return false;
-        const o = { cat: v.cat, name: v.name.trim(), emoji: v.emoji.trim(), image: v.image || '', qty: Math.max(0, Math.round(+v.qty || 0)), value: +v.value || null, note: v.note, variant: v.cat === 'pet' ? v.variant : '', fly: v.cat === 'pet' && !!v.fly, ride: v.cat === 'pet' && !!v.ride };
+        const o = { cat: v.cat, name: v.name.trim(), emoji: v.emoji.trim(), image: v.image || '', qty: Math.max(0, Math.round(+v.qty || 0)), value: +v.value || null, note: v.note, variant: v.cat === 'pet' ? v.variant : '', rarity: v.cat === 'pet' ? v.rarity : '', age: v.cat === 'pet' ? v.age : '', fly: v.cat === 'pet' && !!v.fly, ride: v.cat === 'pet' && !!v.ride };
         A.act(() => {
           if (edit) Object.assign(edit, o);
           else {

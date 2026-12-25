@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/hex"
@@ -9,14 +10,19 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,7 +34,7 @@ var webFS embed.FS
 
 // Werden beim Release-Build per -ldflags gesetzt (siehe .github/workflows/release.yml)
 var (
-	version = "1.2.0"
+	version = "1.3.0"
 	repo    = "" // "besitzer/PetTracker"
 )
 
@@ -46,7 +52,292 @@ var (
 	afterUpdate       bool
 	exePath           string // Pfad beim Start (nach dem Umbenennen beim Update ist os.Executable() unzuverlässig)
 	apiToken          string
+	imageCacheLocks   sync.Map
+	ocrRequestMu      sync.Mutex
+	lastOCRRequest    time.Time
 )
+
+type ocrRect struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+var ocrNumberPattern = regexp.MustCompile(`[0-9][0-9,.\s]*`)
+
+func parseBucksOCR(text string) (int64, error) {
+	var best string
+	var bestValue int64
+	for _, match := range ocrNumberPattern.FindAllString(text, -1) {
+		digits := strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return r
+			}
+			return -1
+		}, match)
+		if digits == "" {
+			continue
+		}
+		value, err := strconv.ParseInt(digits, 10, 64)
+		if err != nil {
+			continue
+		}
+		if len(digits) > len(best) || (len(digits) == len(best) && value > bestValue) {
+			best, bestValue = digits, value
+		}
+	}
+	if best == "" {
+		return 0, fmt.Errorf("keine Bucks-Zahl im OCR-Ergebnis erkannt")
+	}
+	return bestValue, nil
+}
+
+func validateOCRRect(rect ocrRect) error {
+	if rect.X < 0 || rect.Y < 0 || rect.Width < 16 || rect.Height < 12 ||
+		rect.Width > 4096 || rect.Height > 4096 || int64(rect.Width)*int64(rect.Height) > 1_000_000 {
+		return fmt.Errorf("ungültiger OCR-Bildschirmausschnitt")
+	}
+	return nil
+}
+
+func allowedFandomImage(rawURL string) (*url.URL, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Hostname(), "static.wikia.nocookie.net") ||
+		u.Port() != "" || u.User != nil || u.Fragment != "" {
+		return nil, fmt.Errorf("nur Adopt-Me-Bilder von static.wikia.nocookie.net sind erlaubt")
+	}
+	cleanPath := path.Clean(u.Path)
+	if cleanPath != u.Path || !strings.HasPrefix(cleanPath, "/adoptme/images/") {
+		return nil, fmt.Errorf("ungültiger Adopt-Me-Bildpfad")
+	}
+	return u, nil
+}
+
+func imageCacheDirectory() (string, error) {
+	base := os.Getenv("APPDATA")
+	if base == "" {
+		var err error
+		base, err = os.UserConfigDir()
+		if err != nil {
+			return "", fmt.Errorf("Cache-Ordner konnte nicht bestimmt werden: %w", err)
+		}
+	}
+	dir := filepath.Join(base, "PetTracker", "cache")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("Cache-Ordner konnte nicht angelegt werden: %w", err)
+	}
+	return dir, nil
+}
+
+func imageMediaType(value string) (string, error) {
+	mediaType, _, err := mime.ParseMediaType(value)
+	if err != nil {
+		return "", fmt.Errorf("ungültiger Bildtyp")
+	}
+	switch mediaType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif":
+		return mediaType, nil
+	default:
+		return "", fmt.Errorf("nicht unterstützter Bildtyp")
+	}
+}
+
+func cachedFandomImage(rawURL string) ([]byte, string, error) {
+	u, err := allowedFandomImage(rawURL)
+	if err != nil {
+		return nil, "", err
+	}
+	sum := sha256.Sum256([]byte(u.String()))
+	key := hex.EncodeToString(sum[:])
+	lockValue, _ := imageCacheLocks.LoadOrStore(key, &sync.Mutex{})
+	lock := lockValue.(*sync.Mutex)
+	lock.Lock()
+	defer lock.Unlock()
+
+	dir, err := imageCacheDirectory()
+	if err != nil {
+		return nil, "", err
+	}
+	imagePath := filepath.Join(dir, key+".image")
+	typePath := filepath.Join(dir, key+".type")
+	data, imageErr := os.ReadFile(imagePath)
+	mediaTypeBytes, typeErr := os.ReadFile(typePath)
+	if imageErr == nil && typeErr == nil && len(data) > 0 && len(data) <= 8<<20 {
+		mediaType, err := imageMediaType(string(mediaTypeBytes))
+		if err == nil {
+			return data, mediaType, nil
+		}
+	}
+	if imageErr != nil && !os.IsNotExist(imageErr) {
+		return nil, "", fmt.Errorf("Cache-Bild konnte nicht gelesen werden: %w", imageErr)
+	}
+	if typeErr != nil && !os.IsNotExist(typeErr) {
+		return nil, "", fmt.Errorf("Cache-Metadaten konnten nicht gelesen werden: %w", typeErr)
+	}
+
+	client := &http.Client{
+		Timeout: 15 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 3 {
+				return fmt.Errorf("zu viele Bild-Weiterleitungen")
+			}
+			_, err := allowedFandomImage(req.URL.String())
+			return err
+		},
+	}
+	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("Bildanfrage konnte nicht erstellt werden: %w", err)
+	}
+	req.Header.Set("User-Agent", "PetTracker/1.3.0")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("Fandom-Bild konnte nicht geladen werden: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("Fandom-Bild antwortete mit HTTP %d", resp.StatusCode)
+	}
+	mediaType, err := imageMediaType(resp.Header.Get("Content-Type"))
+	if err != nil {
+		return nil, "", err
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
+	if err != nil {
+		return nil, "", fmt.Errorf("Fandom-Bild konnte nicht gelesen werden: %w", err)
+	}
+	if len(body) == 0 || len(body) > 8<<20 {
+		return nil, "", fmt.Errorf("Fandom-Bild ist leer oder zu groß")
+	}
+
+	imageTemp := imagePath + ".tmp"
+	typeTemp := typePath + ".tmp"
+	_ = os.Remove(imageTemp)
+	_ = os.Remove(typeTemp)
+	if err := os.WriteFile(imageTemp, body, 0o600); err != nil {
+		return nil, "", fmt.Errorf("Cache-Bild konnte nicht geschrieben werden: %w", err)
+	}
+	if err := os.WriteFile(typeTemp, []byte(mediaType), 0o600); err != nil {
+		_ = os.Remove(imageTemp)
+		return nil, "", fmt.Errorf("Cache-Metadaten konnten nicht geschrieben werden: %w", err)
+	}
+	_ = os.Remove(imagePath)
+	_ = os.Remove(typePath)
+	if err := os.Rename(imageTemp, imagePath); err != nil {
+		_ = os.Remove(imageTemp)
+		_ = os.Remove(typeTemp)
+		return nil, "", fmt.Errorf("Cache-Bild konnte nicht veröffentlicht werden: %w", err)
+	}
+	if err := os.Rename(typeTemp, typePath); err != nil {
+		_ = os.Remove(imagePath)
+		_ = os.Remove(typeTemp)
+		return nil, "", fmt.Errorf("Cache-Metadaten konnten nicht veröffentlicht werden: %w", err)
+	}
+	return body, mediaType, nil
+}
+
+func handleImageCache(w http.ResponseWriter, r *http.Request) {
+	if !method(w, r, http.MethodGet) {
+		return
+	}
+	data, mediaType, err := cachedFandomImage(r.URL.Query().Get("url"))
+	if err != nil {
+		log.Printf("PetTracker image cache: %v", err)
+		http.Error(w, "Bild konnte nicht geladen werden", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", mediaType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(data)
+}
+
+func readPersistedOCRState() (bool, ocrRect, error) {
+	mu.Lock()
+	data, err := os.ReadFile(dataFile)
+	mu.Unlock()
+	if err != nil {
+		return false, ocrRect{}, fmt.Errorf("gespeicherte OCR-Einstellungen konnten nicht gelesen werden: %w", err)
+	}
+	var state struct {
+		Meta struct {
+			OCR struct {
+				Enabled bool    `json:"enabled"`
+				Rect    ocrRect `json:"rect"`
+			} `json:"ocr"`
+		} `json:"meta"`
+		ActiveProfile string `json:"activeProfile"`
+		Profiles      []struct {
+			ID       string `json:"id"`
+			Sessions []struct {
+				EndTs *int64 `json:"endTs"`
+			} `json:"sessions"`
+		} `json:"profiles"`
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		return false, ocrRect{}, fmt.Errorf("gespeicherte OCR-Einstellungen sind ungültig: %w", err)
+	}
+	active := false
+	for _, profile := range state.Profiles {
+		if profile.ID != state.ActiveProfile {
+			continue
+		}
+		for _, session := range profile.Sessions {
+			if session.EndTs == nil {
+				active = true
+				break
+			}
+		}
+		break
+	}
+	return active && state.Meta.OCR.Enabled, state.Meta.OCR.Rect, nil
+}
+
+func handleOCRCalibrate(w http.ResponseWriter, r *http.Request) {
+	rect, err := calibrateOCRRegion()
+	if err != nil {
+		http.Error(w, "OCR-Bereich konnte nicht festgelegt werden: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := validateOCRRect(rect); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	jsonOut(w, map[string]ocrRect{"rect": rect})
+}
+
+func handleOCRRead(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ocrRequestMu.Lock()
+	if time.Since(lastOCRRequest) < 2*time.Second {
+		ocrRequestMu.Unlock()
+		http.Error(w, "OCR-Abfrage ist zu häufig", http.StatusTooManyRequests)
+		return
+	}
+	lastOCRRequest = time.Now()
+	ocrRequestMu.Unlock()
+
+	active, rect, err := readPersistedOCRState()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !active {
+		http.Error(w, "OCR ist deaktiviert oder es läuft keine Session", http.StatusConflict)
+		return
+	}
+	if err := validateOCRRect(rect); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	bucks, err := readScreenBucks(rect)
+	if err != nil {
+		http.Error(w, "Bucks konnten nicht erkannt werden: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	jsonOut(w, map[string]int64{"bucks": bucks})
+}
 
 func writable(dir string) bool {
 	t := filepath.Join(dir, ".schreibtest")
@@ -317,6 +608,23 @@ func main() {
 	mux.Handle("/api/open-folder", requireLocalPost(protectAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := openFolder(dataDir); err != nil {
 			http.Error(w, "Ordner konnte nicht geöffnet werden: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))))
+	mux.Handle("/api/img-cache", protectAPI(http.HandlerFunc(handleImageCache)))
+	mux.Handle("/api/ocr/calibrate", requireLocalPost(protectAPI(http.HandlerFunc(handleOCRCalibrate))))
+	mux.Handle("/api/ocr/read", requireLocalPost(protectAPI(http.HandlerFunc(handleOCRRead))))
+	mux.Handle("/api/window/hud", requireLocalPost(protectAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := setDesktopHUD(true); err != nil {
+			http.Error(w, "Mini-HUD konnte nicht aktiviert werden: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))))
+	mux.Handle("/api/window/restore", requireLocalPost(protectAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := setDesktopHUD(false); err != nil {
+			http.Error(w, "Normales Fenster konnte nicht wiederhergestellt werden: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
