@@ -53,4 +53,62 @@ eq(ocrProfile.purchases.length, 0, 'OCR-Guthabenanstieg erzeugt keinen Kauf');
 eq(L.addOCRCheckpoint(ocrProfile, ocrSession, 525, 550, t0 + 2000), -25, 'OCR-Guthabenabnahme wird als negativer Delta erkannt');
 eq(ocrProfile.purchases[0].item === 'other:OCR-Kauf' ? 1 : 0, 1, 'OCR-Abnahme wird als generischer Kauf protokolliert');
 eq(L.sessionStats(ocrProfile, ocrSession, t0 + 3 * H).gain, 50, 'OCR-Kauf bleibt bei der Session-Gewinnberechnung kostenneutral');
+
+const manualOCRProfile = L.newProfile('Manueller OCR-Kauf', '#fff');
+const manualOCRSession = { id: 'manual-ocr', startTs: t0, endTs: null, startMoney: 500, points: [] };
+L.addOCRCheckpoint(manualOCRProfile, manualOCRSession, 500, 500, t0 + 1000, t0);
+L.addPurchase(manualOCRProfile, 'box:b', 1, 50, t0 + 1500);
+eq(L.addOCRCheckpoint(manualOCRProfile, manualOCRSession, 450, 500, t0 + 2000, t0 + 1000), 0, 'Manueller Kauf wird von der OCR-Abnahme abgezogen');
+eq(manualOCRProfile.purchases.length, 1, 'OCR erzeugt keine Doppelbuchung für manuellen Kauf');
+eq(L.sessionStats(manualOCRProfile, manualOCRSession, t0 + 3 * H).gain, 0, 'Manueller OCR-Kauf bleibt in der Session-Gewinnberechnung kostenneutral');
+
+const ocrFirstProfile = L.newProfile('OCR zuerst', '#fff');
+const ocrFirstSession = { id: 'ocr-first', startTs: t0, endTs: null, startMoney: 500, points: [] };
+L.addOCRCheckpoint(ocrFirstProfile, ocrFirstSession, 500, 500, t0 + 1000, t0, 'Bucks');
+eq(L.addOCRCheckpoint(ocrFirstProfile, ocrFirstSession, 450, 500, t0 + 2000, t0 + 1000, 'Bucks'), -50, 'OCR protokolliert eine zunächst unbekannte Abnahme');
+eq(ocrFirstProfile.purchases.length, 1, 'OCR legt vor manueller Erfassung einen Kauf an');
+L.addPurchase(ocrFirstProfile, 'box:b', 1, 50, t0 + 3000, 'Bucks');
+eq(ocrFirstProfile.purchases.length, 1, 'Späterer manueller Kauf entfernt die passende OCR-Buchung');
+eq(ocrFirstProfile.purchases[0].item, 'box:b', 'Manueller Kauf bleibt nach Abgleich erhalten');
+
+const currencyProfile = L.newProfile('Getrennte Währungen', '#fff');
+currencyProfile.manualMoney.push({ ts: t0, money: 1000, currency: 'Bucks' });
+currencyProfile.manualMoney.push({ ts: t0 + 1000, money: 250, currency: 'Gingerbread' });
+L.addPurchase(currencyProfile, 'other:Event-Kauf', 1, 50, t0 + 2000, 'Gingerbread');
+eq(L.currentMoney(currencyProfile, 'Bucks'), 1000, 'Gingerbread-Käufe ändern den Bucks-Kontostand nicht');
+eq(L.currentMoney(currencyProfile, 'Gingerbread'), 200, 'Event-Kauf wird nur aus der Event-Währung abgezogen');
+const currencySession = { id: 'currency-ocr', startTs: t0, endTs: null, startMoney: 1000, points: [], currency: 'Bucks' };
+L.addOCRCheckpoint(currencyProfile, currencySession, 300, 250, t0 + 4000, t0 + 3000, 'Gingerbread');
+eq(L.lastCurrencyDelta(currencyProfile, 'Gingerbread'), 50, 'Event-OCR-Delta wird als Minigame-Verdienst vorgeschlagen');
+eq(L.lastCurrencyDelta(currencyProfile, 'Bucks'), 0, 'Event-OCR-Delta fließt nicht in Bucks-Statistiken');
+
+const eventPreset = L.validateEvent({
+  id: 'winter', name: 'Winter Event', currency: 'Gingerbread', ends: '2027-01-04', version: 1,
+  pets: [{ id: 'mouse', name: 'Mouse', emoji: '🐭', price: 100, rarity: 'Rare', goal: 1 }],
+  boxes: [], checklist: [{ id: 'door', label: 'Calendar reward' }],
+});
+const installedEvent = L.mergeEventPreset(null, eventPreset), eventProfile = L.newProfile('Event', '#fff');
+L.eventProgress(eventProfile, installedEvent.id).goals.mouse = 3;
+L.addPurchase(eventProfile, 'event:winter:mouse', 1, 100, t0, 'Gingerbread');
+L.addMinigameRun(eventProfile, 'winter', 'Race', 120, 2, t0);
+const updatedEvent = L.mergeEventPreset(installedEvent, Object.assign({}, eventPreset, {
+  version: 2,
+  pets: eventPreset.pets.concat([{ id: 'bear', name: 'Bear', emoji: '🐻', price: 200, rarity: 'Ultra-Rare', goal: 1 }]),
+}));
+eq(updatedEvent.pets.length, 2, 'Preset-Update ergänzt neue Pets');
+eq(updatedEvent.version, 2, 'Preset-Update übernimmt die neue Version');
+eq(L.eventRows(updatedEvent, eventProfile)[0].have, 1, 'Preset-Update erhält Käufe');
+eq(L.eventRows(updatedEvent, eventProfile)[0].need, 3, 'Preset-Update erhält Profilziele');
+eq(L.minigameStats(eventProfile, 'winter')[0].perMinute, 60, 'Minigame-Effizienz wird pro Minute berechnet');
+eq(L.validateEvent(eventPreset).currency, 'Gingerbread', 'Strenge Event-Validierung akzeptiert gültige Presets');
+const apiPreset = L.validateEvent({
+  id: 'api-event', name: 'API Event', currency: 'Gingerbread', ends: '', version: 1,
+  pets: [{ id: 'shop-pet', name: 'Shop Pet', emoji: '🐾', price: 100, rarity: 'Common', goal: 1 }],
+  boxes: null, checklist: null,
+});
+eq(apiPreset.boxes.length + apiPreset.checklist.length, 0, 'Backend-Presets ohne Boxen/Checkliste bleiben verwendbar');
+let invalidEventRejected = false;
+try { L.validateEvent(Object.assign({}, eventPreset, { currency: '<img src=x onerror=alert(1)>' })); } catch (_) { invalidEventRejected = true; }
+eq(invalidEventRejected ? 1 : 0, 1, 'Event-Validierung weist ungültige Währung zurück');
+
 console.log(fails ? fails + ' Test(s) fehlgeschlagen' : 'Alle Tests bestanden'); process.exit(fails ? 1 : 0);

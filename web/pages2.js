@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const A = window.__app, L = A.L, C = A.C, esc = C.esc, ui = A.ui, P1 = window.Pages1;
-  const S = () => A.S, M = (n) => A.M(n), K = (n) => A.K(n), kpi = P1.kpi;
+  const S = () => A.S, M = (n, currency) => A.M(n, currency), K = (n, currency) => A.K(n, currency), kpi = P1.kpi;
   let lastRoute = null, animate = true;
 
   // ---------- Pets ----------
@@ -13,10 +13,10 @@
       <table><tr><th>Pet</th><th>Woher</th><th class="r">Preis / Chance</th><th class="r">Bestand</th><th class="r">Gekauft</th><th class="r">Bekommen</th><th class="r">Have</th><th class="r">Ziel</th><th class="r">Fehlt</th><th></th></tr>
       ${T.rows.map((r) => {
         const pet = r.pet, bought = p.purchases.filter((x) => x.item === pet.id).reduce((a, x) => a + x.qty, 0), got = p.drops.filter((x) => x.petId === pet.id).reduce((a, x) => a + x.qty, 0);
-        return `<tr><td class="nowrap"><span style="font-size:20px">${pet.emoji}</span> <b>${esc(pet.name)}</b></td><td>${pet.source === 'box' ? `<span class="chip" style="color:${A.petColor(pet)}">🎁 ${esc(pet.rarity || 'Box')}</span>` : '<span class="chip">🛒 Shop</span>'}</td>
+        return `<tr><td class="nowrap"><span style="font-size:20px">${esc(pet.emoji)}</span> <b>${esc(pet.name)}</b></td><td>${pet.source === 'box' ? `<span class="chip" style="color:${esc(A.petColor(pet))}">🎁 ${esc(pet.rarity || 'Box')}</span>` : '<span class="chip">🛒 Shop</span>'}</td>
           <td class="r">${pet.source === 'box' ? Math.round(pet.chance * 1000) / 10 + ' %' : M(pet.price)}</td><td class="r">${p.stock[pet.id] || 0}</td><td class="r">${bought || '–'}</td><td class="r">${got || '–'}</td>
           <td class="r"><b>${r.have}</b></td><td class="r">${r.need}</td><td class="r ${r.missing ? 'warn' : 'pos'}"><b>${r.missing || '✓'}</b></td>
-          <td class="r nowrap"><button class="btn sm" data-act="stock" data-id="${pet.id}">Bestand</button> <button class="btn sm ghost" data-act="editPet" data-id="${pet.id}">✏️</button></td></tr>`;
+          <td class="r nowrap"><button class="btn sm" data-act="stock" data-id="${esc(pet.id)}">Bestand</button> <button class="btn sm ghost" data-act="editPet" data-id="${esc(pet.id)}">✏️</button></td></tr>`;
       }).join('')}</table>
       <div class="hint" style="margin-top:12px">Have = Bestand + Käufe + Bekommen. Käufe und Drops trägst du über die Buttons oben ein – die Zahlen hier ändern sich von selbst.</div></div>`;
   }
@@ -33,24 +33,24 @@
     const pr = L.jointProb(n, g.items) * 100;
     return `<div class="row sb"><span class="big-slider">${L.num(n)} <small class="mut" style="font-size:15px">Boxen</small></span><span class="chip vio">${M(n * g.box.price)}</span></div>
       <div class="progress-line" style="margin:10px 0"><span class="mut">Chance, dass alles fertig wird</span><div class="bar"><i style="width:${pr}%"></i></div><b>${pr.toFixed(1)}%</b></div>
-      <table>${g.items.map((it) => { const e = n * it.p; return `<tr><td>${it.row.pet.emoji} ${esc(it.row.pet.name)}</td><td class="r">erwartet <b>${e >= 100 ? L.num(e) : L.num1(e)}</b> von ${it.k}</td><td class="r">${e >= it.k ? '<span class="chip good">reicht</span>' : `<span class="chip warn">${Math.round((e / it.k) * 100)}%</span>`}</td></tr>`; }).join('')}</table>`;
+      <table>${g.items.map((it) => { const e = n * it.p; return `<tr><td>${esc(it.row.pet.emoji)} ${esc(it.row.pet.name)}</td><td class="r">erwartet <b>${e >= 100 ? L.num(e) : L.num1(e)}</b> von ${it.k}</td><td class="r">${e >= it.k ? '<span class="chip good">reicht</span>' : `<span class="chip warn">${Math.round((e / it.k) * 100)}%</span>`}</td></tr>`; }).join('')}</table>`;
   }
   function pBoxen() {
     const s = S(), p = A.P(), T = L.totals(s, p), g = T.groups.find((x) => x.box.id === ui.boxSel) || T.groups[0], TT = I18n.T;
     if (!s.boxes.length) return `<div class="card"><div class="empty"><div class="e">🥚</div>${TT('Noch kein Egg und keine Box angelegt. Lege eins an (Name, Preis) und ordne danach Pets zu, die daraus fallen – ich rechne dir dann aus, wie viele du brauchst.', 'No egg or box yet. Create one (name, price) and assign pets that can drop from it – I will calculate how many you need.')}<div class="row" style="justify-content:center;margin-top:14px"><button class="btn pri" data-act="addContainer">＋ ${TT('Egg / Box anlegen', 'Add egg / box')}</button><button class="btn" data-act="loadExample">🧪 ${TT('Beispiel laden', 'Load example')}</button></div></div></div>`;
-    if (!g) return `<div class="card"><h3>${s.boxes.map((b) => b.emoji + ' ' + esc(b.name)).join(' · ')}<span class="sp"></span><button class="btn sm" data-act="addContainer">＋ ${TT('Egg / Box', 'Egg / box')}</button></h3><div class="empty"><div class="e">🎯</div>${TT('Jetzt noch Pets anlegen, die aus dieser Box oder diesem Egg fallen können (Pets → „Nur aus Box / Egg“, mit Chance).', 'Now add pets that can drop from this box or egg (Pets → "Only from box / egg", with chance).')}<div style="margin-top:14px"><button class="btn pri" data-act="addPet">＋ ${TT('Pet hinzufügen', 'Add pet')}</button></div></div></div>`;
+    if (!g) return `<div class="card"><h3>${s.boxes.map((b) => esc(b.emoji) + ' ' + esc(b.name)).join(' · ')}<span class="sp"></span><button class="btn sm" data-act="addContainer">＋ ${TT('Egg / Box', 'Egg / box')}</button></h3><div class="empty"><div class="e">🎯</div>${TT('Jetzt noch Pets anlegen, die aus dieser Box oder diesem Egg fallen können (Pets → „Nur aus Box / Egg“, mit Chance).', 'Now add pets that can drop from this box or egg (Pets → "Only from box/egg", with chance).')}<div style="margin-top:14px"><button class="btn pri" data-act="addPet">＋ ${TT('Pet hinzufügen', 'Add pet')}</button></div></div></div>`;
     if (ui.boxN == null) ui.boxN = g.conf;
     const rows = g.rows, pull = p.drops, bought = g.bought;
     const worst = g.items.length ? g.items.reduce((a, b) => (b.row.missing / b.p > a.row.missing / a.p ? b : a)) : null;
-    const tabs = T.groups.length > 1 ? `<div class="seg" style="margin-bottom:14px">${T.groups.map((x) => `<button class="${x.box.id === g.box.id ? 'on' : ''}" data-act="boxsel" data-id="${x.box.id}">${x.box.emoji} ${esc(x.box.name)}</button>`).join('')}</div>` : '';
-    return tabs + `<div class="card" style="margin-bottom:16px;background:linear-gradient(135deg,rgba(255,122,26,.22),var(--card))"><div class="row sb wrap"><div><h3 style="margin:0">${g.box.emoji} ${esc(g.box.name)}</h3><div class="kpi"><div class="v">${M(g.box.price)} <small class="mut" style="font-size:15px">pro Box</small></div></div></div>
-        <div class="row"><button class="btn sm" data-act="addContainer">＋ Egg / Box</button><button class="btn sm" data-act="editBox" data-id="${g.box.id}">✏️ Bearbeiten</button><button class="btn pri big" data-act="boxopen" data-id="${g.box.id}">🎁 Box öffnen</button></div></div></div>
-      <div class="grid g4">${kpi('Ø Boxen bis alles fertig', L.num(Math.ceil(g.exp)), `Kosten ca. ${K(g.expCost)}`)}${kpi(Math.round(s.settings.confidence * 100) + '% Sicherheit', L.num(g.conf), `Kosten ca. ${K(g.confCost)}`)}${kpi('Engpass', worst ? worst.row.pet.emoji + ' ' + esc(worst.row.pet.name) : '–', worst ? `${Math.round(worst.p * 1000) / 10}% Chance · fehlt ${worst.k}` : 'alles fertig')}${kpi('Schon geöffnet', L.num(bought), `${K(bought * g.box.price)} ausgegeben`)}</div>
+    const tabs = T.groups.length > 1 ? `<div class="seg" style="margin-bottom:14px">${T.groups.map((x) => `<button class="${x.box.id === g.box.id ? 'on' : ''}" data-act="boxsel" data-id="${esc(x.box.id)}">${esc(x.box.emoji)} ${esc(x.box.name)}</button>`).join('')}</div>` : '';
+    return tabs + `<div class="card" style="margin-bottom:16px;background:linear-gradient(135deg,rgba(255,122,26,.22),var(--card))"><div class="row sb wrap"><div><h3 style="margin:0">${esc(g.box.emoji)} ${esc(g.box.name)}</h3><div class="kpi"><div class="v">${M(g.box.price)} <small class="mut" style="font-size:15px">pro Box</small></div></div></div>
+        <div class="row"><button class="btn sm" data-act="addContainer">＋ Egg / Box</button><button class="btn sm" data-act="editBox" data-id="${esc(g.box.id)}">✏️ Bearbeiten</button><button class="btn pri big" data-act="boxopen" data-id="${esc(g.box.id)}">🎁 Box öffnen</button></div></div></div>
+      <div class="grid g4">${kpi('Ø Boxen bis alles fertig', L.num(Math.ceil(g.exp)), `Kosten ca. ${K(g.expCost)}`)}${kpi(Math.round(s.settings.confidence * 100) + '% Sicherheit', L.num(g.conf), `Kosten ca. ${K(g.confCost)}`)}${kpi('Engpass', worst ? esc(worst.row.pet.emoji) + ' ' + esc(worst.row.pet.name) : '–', worst ? `${Math.round(worst.p * 1000) / 10}% Chance · fehlt ${worst.k}` : 'alles fertig')}${kpi('Schon geöffnet', L.num(bought), `${K(bought * g.box.price)} ausgegeben`)}</div>
       <div class="grid g2"><div class="card"><h3>📊 Wie viele Boxen brauche ich?</h3>${boxCurve(g)}<div class="legend"><span><i style="background:#ff7a1a"></i>Chance, dass alle Pets fertig sind</span></div></div>
         <div class="card"><h3>🎚️ Was bringt mir eine bestimmte Boxenzahl?</h3><input type="range" id="boxN" min="0" max="${Math.ceil(g.conf * 1.5)}" step="1" value="${ui.boxN}"><div id="boxOut" style="margin-top:12px">${boxOut(g, ui.boxN)}</div></div></div>
-      <div class="grid g2"><div class="card"><h3>📋 Inhalt der Box</h3><table><tr><th>Pet</th><th class="r">Chance</th><th class="r">Have</th><th class="r">Fehlt</th><th class="r">Ø Boxen allein</th></tr>${rows.map((r) => `<tr><td>${r.pet.emoji} ${esc(r.pet.name)} <span class="chip" style="color:${A.petColor(r.pet)}">${esc(r.pet.rarity || '')}</span></td><td class="r">${Math.round(r.pet.chance * 1000) / 10}%</td><td class="r">${r.have}/${r.need}</td><td class="r">${r.missing || '✓'}</td><td class="r">${r.missing ? L.num(Math.ceil(r.missing / r.pet.chance)) : '–'}</td></tr>`).join('')}</table>
+      <div class="grid g2"><div class="card"><h3>📋 Inhalt der Box</h3><table><tr><th>Pet</th><th class="r">Chance</th><th class="r">Have</th><th class="r">Fehlt</th><th class="r">Ø Boxen allein</th></tr>${rows.map((r) => `<tr><td>${esc(r.pet.emoji)} ${esc(r.pet.name)} <span class="chip" style="color:${esc(A.petColor(r.pet))}">${esc(r.pet.rarity || '')}</span></td><td class="r">${Math.round(r.pet.chance * 1000) / 10}%</td><td class="r">${r.have}/${r.need}</td><td class="r">${r.missing || '✓'}</td><td class="r">${r.missing ? L.num(Math.ceil(r.missing / r.pet.chance)) : '–'}</td></tr>`).join('')}</table>
         <div class="hint" style="margin-top:10px">Die Pets fallen gleichzeitig. Die Kosten richten sich nach dem seltensten, die anderen kommen nebenbei mit.</div></div>
-        <div class="card"><h3>🍀 Glück-Check</h3>${bought ? `<table><tr><th>Pet</th><th class="r">Bekommen</th><th class="r">Erwartet</th><th></th></tr>${rows.map((r) => { const got = pull.filter((d) => d.petId === r.pet.id).reduce((a, d) => a + d.qty, 0), exp = bought * r.pet.chance, ratio = exp ? got / exp : 0; return `<tr><td>${r.pet.emoji} ${esc(r.pet.name)}</td><td class="r"><b>${got}</b></td><td class="r">${L.num1(exp)}</td><td class="r"><span class="chip ${ratio >= 1.1 ? 'good' : ratio <= 0.9 ? 'bad' : ''}">${ratio >= 1.1 ? '🍀 Glück' : ratio <= 0.9 ? 'Pech' : 'normal'}</span></td></tr>`; }).join('')}</table>` : '<div class="hint">Sobald du Boxen geöffnet hast, siehst du hier, ob du Glück oder Pech hattest.</div>'}</div></div>`;
+        <div class="card"><h3>🍀 Glück-Check</h3>${bought ? `<table><tr><th>Pet</th><th class="r">Bekommen</th><th class="r">Erwartet</th><th></th></tr>${rows.map((r) => { const got = pull.filter((d) => d.petId === r.pet.id).reduce((a, d) => a + d.qty, 0), exp = bought * r.pet.chance, ratio = exp ? got / exp : 0; return `<tr><td>${esc(r.pet.emoji)} ${esc(r.pet.name)}</td><td class="r"><b>${got}</b></td><td class="r">${L.num1(exp)}</td><td class="r"><span class="chip ${ratio >= 1.1 ? 'good' : ratio <= 0.9 ? 'bad' : ''}">${ratio >= 1.1 ? '🍀 Glück' : ratio <= 0.9 ? 'Pech' : 'normal'}</span></td></tr>`; }).join('')}</table>` : '<div class="hint">Sobald du Boxen geöffnet hast, siehst du hier, ob du Glück oder Pech hattest.</div>'}</div></div>`;
   }
 
   // ---------- Planer ----------
@@ -71,10 +71,280 @@
       <div class="grid g4">${kpi('Geld bis Event-Ende', K(plan.budget), `jetzt ${money != null ? K(money) : '–'} + ${K(plan.future)} verdient`, 'glow')}${kpi('Nötig pro Tag', K(plan.reqPerDay), `${L.num1(plan.dl)} Tage Rest`)}${kpi('Dafür nötige Spielzeit', plan.reqHours != null ? L.num1(plan.reqHours) + ' h' : '–', plan.reqHours > 24 ? '<span class="neg">mehr als 24 h – nicht komplett machbar</span>' : plan.reqHours > h ? '<span class="warn">mehr als geplant</span>' : '<span class="pos">im Plan</span>')}${kpi('Rest-Kosten gesamt', K(T.remaining), `Shop ${K(T.shopCost)} + Boxen ${K(T.boxCost)}`)}</div>
       <div class="grid g2"><div class="card"><h3>🧮 Was du mit ${h} h/Tag schaffst</h3>
         <div class="list"><div class="it"><span class="em">${plan.shopDone ? '✅' : '⚠️'}</span><div class="tx"><b>Alle Shop-Pets</b><span>${K(T.shopCost)} nötig</span></div><span class="chip ${plan.shopDone ? 'good' : 'bad'}">${plan.shopDone ? 'machbar' : 'fehlt ' + K(T.shopCost - plan.budget)}</span></div>
-        ${bx ? `<div class="it"><span class="em">🎁</span><div class="tx"><b>${L.num(bx.n)} Boxen im Budget</b><span>danach übrig für Boxen: ${K(bx.n * bx.g.box.price)}</span></div><span class="chip ${bx.prob > 0.85 ? 'good' : bx.prob > 0.3 ? 'warn' : 'bad'}">${(bx.prob * 100).toFixed(0)}% alles fertig</span></div>` + bx.drops.map((d) => `<div class="it"><span class="em">${d.row.pet.emoji}</span><div class="tx"><b>${esc(d.row.pet.name)}</b><span>erwartet ${L.num1(d.exp)} von ${d.row.missing}</span><div class="bar" style="margin-top:6px;--pc:${A.petColor(d.row.pet)}"><i style="width:${Math.min(100, (d.exp / d.row.missing) * 100)}%"></i></div></div><span class="chip ${d.full ? 'good' : ''}">${Math.round(Math.min(1, d.exp / d.row.missing) * 100)}%</span></div>`).join('') : ''}</div></div>
+        ${bx ? `<div class="it"><span class="em">🎁</span><div class="tx"><b>${L.num(bx.n)} Boxen im Budget</b><span>danach übrig für Boxen: ${K(bx.n * bx.g.box.price)}</span></div><span class="chip ${bx.prob > 0.85 ? 'good' : bx.prob > 0.3 ? 'warn' : 'bad'}">${(bx.prob * 100).toFixed(0)}% alles fertig</span></div>` + bx.drops.map((d) => `<div class="it"><span class="em">${esc(d.row.pet.emoji)}</span><div class="tx"><b>${esc(d.row.pet.name)}</b><span>erwartet ${L.num1(d.exp)} von ${d.row.missing}</span><div class="bar" style="margin-top:6px;--pc:${esc(A.petColor(d.row.pet))}"><i style="width:${Math.min(100, (d.exp / d.row.missing) * 100)}%"></i></div></div><span class="chip ${d.full ? 'good' : ''}">${Math.round(Math.min(1, d.exp / d.row.missing) * 100)}%</span></div>`).join('') : ''}</div></div>
       <div class="card"><h3>📈 Dein Geld bis zum Event-Ende</h3>${chart}<div class="legend"><span><i style="background:#8b6cff"></i>Geld (Prognose)</span><span><i style="background:#38e3a0"></i>Shop-Pets fertig</span><span><i style="background:#ff5d7a"></i>Alles fertig</span></div></div></div>
-      <div class="card"><h3>🔭 Was wäre wenn … ich mehr spiele?</h3><table><tr><th>Spielzeit / Tag</th><th class="r">Geld am Event-Ende</th><th class="r">Boxen</th>${bx ? bx.drops.map((d) => `<th class="r">${d.row.pet.emoji}</th>`).join('') : ''}<th class="r">Alles fertig</th></tr>
+      <div class="card"><h3>🔭 Was wäre wenn … ich mehr spiele?</h3><table><tr><th>Spielzeit / Tag</th><th class="r">Geld am Event-Ende</th><th class="r">Boxen</th>${bx ? bx.drops.map((d) => `<th class="r">${esc(d.row.pet.emoji)}</th>`).join('') : ''}<th class="r">Alles fertig</th></tr>
         ${rows.map((r, i) => { const hh = [2, 4, 6, 8, 10, 12, 16][i], b = r.boxes[0]; return `<tr><td><b>${hh} h</b></td><td class="r">${K(r.budget)}</td><td class="r">${b ? L.num(b.n) : '–'}</td>${b ? b.drops.map((d) => `<td class="r">${L.num1(d.exp)}/${d.row.missing}</td>`).join('') : ''}<td class="r"><span class="chip ${!r.shopDone ? 'bad' : b && b.prob > 0.85 ? 'good' : b && b.prob > 0.3 ? 'warn' : 'bad'}">${!r.shopDone ? 'Shop fehlt' : b ? (b.prob * 100).toFixed(0) + '%' : '✓'}</span></td></tr>`; }).join('')}</table></div>`;
+  }
+
+  // ---------- Multi-Event-Planer ----------
+  function eventById(id) { return L.event(S(), id); }
+  function eventBoxById(event, id) { return event && (event.boxes || []).find((box) => box.id === id); }
+  function eventItemId(event, pet) { return `event:${event.id}:${pet.id}`; }
+  function eventBoxItemId(event, box) { return `event-box:${event.id}:${box.id}`; }
+
+  async function loadEventPresets() {
+    if (A.getMode() !== 'server') {
+      ui.eventPresetError = I18n.T('Die Preset-Synchronisierung benötigt die Desktop-App.', 'Preset sync requires the desktop app.');
+      render();
+      return;
+    }
+    ui.eventPresetLoading = true;
+    ui.eventPresetError = '';
+    render();
+    try {
+      const response = await fetch('/api/events/presets', { cache: 'no-store' });
+      if (!response.ok) throw new Error((await response.text()) || 'Event-Presets konnten nicht geladen werden.');
+      const index = await response.json();
+      if (!index || index.version !== 1 || !Array.isArray(index.presets) || index.presets.length > 100 ||
+        index.presets.some((preset) => !preset || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(preset.id) ||
+          typeof preset.name !== 'string' || !preset.name.trim() || preset.name.length > 100 ||
+          !Number.isSafeInteger(preset.version) || preset.version < 1 || preset.file !== `${preset.id}.json`)) {
+        throw new Error('Ungültiger Event-Preset-Index.');
+      }
+      ui.eventPresets = index.presets;
+      ui.eventPresetError = '';
+    } catch (error) {
+      ui.eventPresetError = error.message || String(error);
+    } finally {
+      ui.eventPresetLoading = false;
+      render();
+    }
+  }
+
+  async function applyEventPreset(id) {
+    try {
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) throw new Error('Ungültige Event-Preset-ID.');
+      const response = await fetch(`/api/events/presets?id=${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error((await response.text()) || 'Event-Preset konnte nicht geladen werden.');
+      const preset = L.validateEvent(await response.json());
+      if (preset.id !== id) throw new Error('Event-Preset-ID stimmt nicht überein.');
+      const existing = S().events.find((candidate) => candidate.presetId === id || (candidate.official && candidate.id === id));
+      if (!existing && S().events.some((candidate) => candidate.id === id)) {
+        throw new Error('Es gibt bereits ein eigenes Event mit dieser ID. Bitte exportiere es und benenne die ID vor dem Laden des Presets um.');
+      }
+      A.act(() => {
+        if (existing) {
+          const position = S().events.indexOf(existing);
+          S().events[position] = L.mergeEventPreset(existing, preset);
+        } else S().events.push(L.mergeEventPreset(null, preset));
+        ui.eventId = id;
+      }, existing ? I18n.T('Event-Preset aktualisiert; Fortschritt und Käufe bleiben erhalten.', 'Event preset updated; progress and purchases were kept.') : I18n.T('Event-Preset geladen', 'Event preset loaded'));
+    } catch (error) { A.toast(esc(error.message || String(error))); }
+  }
+
+  async function importEventFile(file) {
+    try {
+      const imported = L.validateEvent(JSON.parse(await file.text()));
+      const wasOfficial = imported.official || imported.presetId;
+      delete imported.official;
+      delete imported.presetId;
+      if (wasOfficial) { imported.id = L.uid(); imported.version = 1; }
+      if (S().events.some((event) => event.id === imported.id)) throw new Error('Ein Event mit dieser ID existiert bereits.');
+      imported.archived = false;
+      A.act(() => {
+        S().events.push(imported);
+        ui.eventId = imported.id;
+      }, I18n.T('Event importiert', 'Event imported'));
+    } catch (error) { A.toast(`${I18n.T('Event konnte nicht importiert werden:', 'Event could not be imported:')} ${esc(error.message || String(error))}`); }
+  }
+
+  function exportEvent(event) {
+    const blob = new Blob([JSON.stringify(L.validateEvent(event), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url;
+    link.download = `PetTracker-Event-${event.id}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function dlgEvent(existing) {
+    const event = existing || { name: '', currency: 'Gingerbread', ends: '' };
+    A.modal({
+      title: existing ? I18n.T('Event bearbeiten', 'Edit event') : I18n.T('Event erstellen', 'Create event'),
+      body: `<div class="field"><label>${I18n.T('Name', 'Name')}</label><input type="text" name="name" maxlength="100" value="${esc(event.name)}"></div>
+        <div class="two"><div class="field"><label>${I18n.T('Währung', 'Currency')}</label><input type="text" name="currency" maxlength="32" value="${esc(event.currency)}"></div>
+        <div class="field"><label>${I18n.T('Enddatum', 'End date')}</label><input type="date" name="ends" value="${esc(event.ends || '')}"></div></div>`,
+      onOk: (v) => {
+        if (!v.name.trim() || !v.currency.trim()) return false;
+        const values = { name: v.name.trim(), currency: L.normalizeCurrency(v.currency), ends: v.ends };
+        const candidate = existing ? Object.assign({}, existing, values) : L.newEvent(values.name, values.currency, values.ends);
+        try { L.validateEvent(candidate); } catch (error) { A.toast(esc(error.message)); return false; }
+        A.act(() => {
+          if (existing) Object.assign(existing, values);
+          else {
+            const created = candidate;
+            S().events.push(created);
+            ui.eventId = created.id;
+          }
+        }, existing ? I18n.T('Event gespeichert', 'Event saved') : I18n.T('Event erstellt', 'Event created'));
+      },
+    });
+  }
+
+  function dlgEventBoxEdit(event, existing) {
+    const box = existing || { name: '', emoji: '🎁', price: 1000 };
+    A.modal({
+      title: existing ? I18n.T('Event-Box bearbeiten', 'Edit event box') : I18n.T('Event-Box hinzufügen', 'Add event box'),
+      body: `<div class="two"><div class="field"><label>${I18n.T('Name', 'Name')}</label><input type="text" name="name" maxlength="100" value="${esc(box.name)}"></div>
+        <div class="field"><label>${I18n.T('Emoji', 'Emoji')}</label><input type="text" name="emoji" maxlength="24" value="${esc(box.emoji || '🎁')}"></div></div>
+        <div class="field"><label>${I18n.T('Preis pro Box', 'Price per box')} (${esc(event.currency)})</label><input type="number" name="price" min="0" step="1" value="${Number(box.price) || 0}"></div>`,
+      onOk: (v) => {
+        if (!v.name.trim()) return false;
+        const updated = { id: existing ? existing.id : L.uid(), name: v.name.trim(), emoji: v.emoji || '🎁', price: Math.max(0, Math.round(+v.price || 0)) };
+        const next = Object.assign({}, event, { boxes: existing ? event.boxes.map((candidate) => candidate.id === existing.id ? updated : candidate) : event.boxes.concat(updated) });
+        try { L.validateEvent(next); } catch (error) { A.toast(esc(error.message)); return false; }
+        A.act(() => { event.boxes = next.boxes; }, I18n.T('Event-Box gespeichert', 'Event box saved'));
+      },
+    });
+  }
+
+  function dlgEventPet(event, existing) {
+    const pet = existing || { name: '', emoji: '🐾', price: 1000, rarity: 'Common', goal: 1, source: 'shop', chance: 0.1 };
+    const boxOptions = (event.boxes || []).map((box) => `<option value="${esc(box.id)}" ${pet.boxId === box.id ? 'selected' : ''}>${esc(box.name)} · ${M(box.price, event.currency)}</option>`).join('');
+    A.modal({
+      title: existing ? I18n.T('Event-Pet bearbeiten', 'Edit event pet') : I18n.T('Event-Pet hinzufügen', 'Add event pet'),
+      body: `<div class="two"><div class="field"><label>${I18n.T('Name', 'Name')}</label><input type="text" name="name" maxlength="100" value="${esc(pet.name)}"></div>
+        <div class="field"><label>${I18n.T('Emoji', 'Emoji')}</label><input type="text" name="emoji" maxlength="24" value="${esc(pet.emoji || '')}"></div></div>
+        <div class="field"><label>${I18n.T('Quelle', 'Source')}</label><select name="source"><option value="shop" ${pet.source !== 'box' ? 'selected' : ''}>${I18n.T('Direkter Kauf', 'Direct purchase')}</option>${boxOptions ? `<option value="box" ${pet.source === 'box' ? 'selected' : ''}>${I18n.T('Aus Event-Box', 'From event box')}</option>` : ''}</select></div>
+        <div id="eventPetShop" class="two"><div class="field"><label>${I18n.T('Preis', 'Price')} (${esc(event.currency)})</label><input type="number" name="price" min="0" step="1" value="${Number(pet.price) || 0}"></div>
+        <div class="field"><label>${I18n.T('Seltenheit', 'Rarity')}</label><input type="text" name="rarity" maxlength="32" value="${esc(pet.rarity || '')}"></div></div>
+        ${boxOptions ? `<div id="eventPetBox" style="display:none"><div class="two"><div class="field"><label>${I18n.T('Event-Box', 'Event box')}</label><select name="boxId">${boxOptions}</select></div>
+        <div class="field"><label>${I18n.T('Drop-Chance (%)', 'Drop chance (%)')}</label><input type="number" name="chance" min="0.01" max="100" step="0.01" value="${Math.max(0.01, Number(pet.chance || 0.1) * 100)}"></div></div></div>` : ''}
+        <div class="field"><label>${I18n.T('Ziel pro Profil', 'Goal per profile')}</label><input type="number" name="goal" min="1" max="100000" step="1" value="${Number(pet.goal) || 1}"></div>`,
+      onInput: (v, el) => {
+        el.querySelector('#eventPetShop').style.display = v.source === 'shop' ? '' : 'none';
+        const box = el.querySelector('#eventPetBox'); if (box) box.style.display = v.source === 'box' ? '' : 'none';
+      },
+      onOk: (v) => {
+        if (!v.name.trim()) return false;
+        const selectedBox = v.source === 'box' && eventBoxById(event, v.boxId);
+        const updated = {
+          id: existing ? existing.id : L.uid(), name: v.name.trim(), emoji: v.emoji || '🐾',
+          price: selectedBox ? selectedBox.price : Math.max(0, Math.round(+v.price || 0)),
+          rarity: v.rarity.trim() || 'Common', goal: Math.max(1, Math.round(+v.goal || 1)),
+          ...(selectedBox ? { source: 'box', boxId: selectedBox.id, chance: Math.max(0.0001, Math.min(1, (+v.chance || 0) / 100)) } : { source: 'shop' }),
+        };
+        const next = Object.assign({}, event, { pets: existing ? event.pets.map((candidate) => candidate.id === existing.id ? updated : candidate) : event.pets.concat(updated) });
+        try { L.validateEvent(next); } catch (error) { A.toast(esc(error.message)); return false; }
+        A.act(() => { event.pets = next.pets; if (!existing) L.eventProgress(A.P(), event.id).goals[updated.id] = updated.goal; }, I18n.T('Event-Pet gespeichert', 'Event pet saved'));
+      },
+    });
+  }
+
+  function dlgEventDrop(event, pet) {
+    A.modal({
+      title: `${I18n.T('Pet bekommen', 'Pet received')}: ${esc(pet.name)}`,
+      body: `<div class="field"><label>${I18n.T('Anzahl', 'Quantity')}</label><input type="number" name="qty" min="1" step="1" value="1"></div>`,
+      onOk: (v) => {
+        const qty = Math.max(1, Math.round(+v.qty || 0));
+        if (!qty) return false;
+        A.act(() => L.addEventDrop(A.P(), event, pet.id, qty, Date.now()), I18n.T('Event-Fortschritt gespeichert', 'Event progress saved'));
+      },
+    });
+  }
+
+  function dlgEventBox(event, box) {
+    const pets = event.pets.filter((pet) => pet.source === 'box' && pet.boxId === box.id);
+    A.modal({
+      title: `${esc(box.emoji || '🎁')} ${esc(box.name)} ${I18n.T('öffnen', 'open')}`,
+      body: `<div class="two"><div class="field"><label>${I18n.T('Anzahl Boxen', 'Number of boxes')}</label><input type="number" name="boxes" min="0" step="1" value="1"></div>
+        <label class="row"><input type="checkbox" name="pay" checked> ${I18n.T('Kosten abziehen', 'Deduct cost')}</label></div>
+        ${pets.map((pet) => `<div class="field"><label>${esc(pet.emoji || '🐾')} ${esc(pet.name)} (${(pet.chance * 100).toFixed(1)}%)</label><input type="number" name="drop_${esc(pet.id)}" min="0" step="1" value="0"></div>`).join('')}`,
+      onOk: (v) => {
+        const quantity = Math.max(0, Math.round(+v.boxes || 0));
+        A.act(() => {
+          if (quantity && v.pay) L.addPurchase(A.P(), eventBoxItemId(event, box), quantity, box.price, Date.now(), event.currency, event.id);
+          for (const pet of pets) {
+            const dropped = Math.max(0, Math.round(+v[`drop_${pet.id}`] || 0));
+            if (dropped) L.addEventDrop(A.P(), event, pet.id, dropped, Date.now());
+          }
+        }, I18n.T('Event-Boxen gespeichert', 'Event boxes saved'));
+      },
+    });
+  }
+
+  function dlgEventMinigame(event) {
+    const delta = L.lastCurrencyDelta(A.P(), event.currency);
+    A.modal({
+      title: I18n.T('Minigame-Runde eintragen', 'Log minigame round'),
+      body: `<div class="field"><label>${I18n.T('Minigame', 'Minigame')}</label><input type="text" name="name" maxlength="80" placeholder="${I18n.T('z. B. Mistletoe Mimics', 'e.g. Mistletoe Mimics')}"></div>
+        <div class="two"><div class="field"><label>${I18n.T('Verdient', 'Earned')} (${esc(event.currency)})</label><input type="number" name="earnings" min="0" step="1" value="${delta}"></div>
+        <div class="field"><label>${I18n.T('Dauer (Minuten)', 'Duration (minutes)')}</label><input type="number" name="minutes" min="0.1" step="0.1" value="3"></div></div>
+        <div class="hint">${I18n.T('Der letzte positive Kontostand-/OCR-Delta:', 'Last positive balance/OCR delta:')} <b>${M(delta, event.currency)}</b> <button type="button" class="btn sm" data-act="eventUseDelta" data-id="${esc(event.id)}">${I18n.T('Delta übernehmen', 'Use delta')}</button></div>`,
+      onOk: (v) => {
+        const name = v.name.trim(), earnings = Math.round(+v.earnings), minutes = +v.minutes;
+        if (!name || !Number.isSafeInteger(earnings) || earnings < 0 || !Number.isFinite(minutes) || minutes <= 0) return false;
+        A.act(() => L.addMinigameRun(A.P(), event.id, name, earnings, minutes, Date.now()), I18n.T('Minigame-Runde gespeichert', 'Minigame round saved'));
+      },
+    });
+  }
+
+  function pEvents() {
+    const state = S(), profile = A.P(), events = state.events || [];
+    const active = events.filter((event) => !event.archived), archived = events.filter((event) => event.archived);
+    let event = events.find((candidate) => candidate.id === ui.eventId);
+    if (!event) event = active[0] || archived[0] || null;
+    if (event) ui.eventId = event.id;
+    const TT = I18n.T, presets = ui.eventPresets || [];
+    const presetList = `<div class="card"><div class="row sb wrap"><div><h3>${TT('Offizielle Dev-Presets', 'Official dev presets')}</h3><div class="hint">${TT('Presets werden direkt aus dem PetTracker-GitHub-Repository synchronisiert; die zuletzt geladenen Dateien funktionieren auch offline.', 'Presets sync from the PetTracker GitHub repository; the last downloaded files also work offline.')}</div></div><button class="btn" data-act="eventPresets" ${ui.eventPresetLoading ? 'disabled' : ''}>${ui.eventPresetLoading ? TT('Lädt …', 'Loading …') : TT('Presets aktualisieren', 'Refresh presets')}</button></div>
+      ${ui.eventPresetError ? `<div class="neg" style="margin-top:8px">${esc(ui.eventPresetError)}</div>` : ''}
+      ${presets.length ? `<div class="list">${presets.map((preset) => {
+        const installed = events.find((candidate) => candidate.presetId === preset.id || (candidate.official && candidate.id === preset.id));
+        const newerPreset = installed && preset.version > (installed.version || 1);
+        return `<div class="it"><span class="em">🌟</span><div class="tx"><b>${esc(preset.name)}</b><span>v${preset.version}${installed ? ` · ${newerPreset ? TT('Update verfügbar', 'Update available') : TT('installiert', 'installed')} (v${installed.version || 1})` : ''}</span></div>
+          <button class="btn sm ${newerPreset ? 'pri' : ''}" data-act="eventApplyPreset" data-id="${esc(preset.id)}">${installed ? newerPreset ? TT('Aktualisieren', 'Update') : TT('Neu laden', 'Reload') : TT('Laden', 'Load')}</button></div>`;
+      }).join('')}</div>` : `<div class="hint" style="margin-top:10px">${TT('Noch keine Presets geladen.', 'No presets loaded yet.')}${A.getMode() !== 'server' ? ' ' + TT('Die GitHub-Synchronisierung benötigt die Desktop-App.', 'GitHub sync requires the desktop app.') : ''}</div>`}</div>`;
+    if (!event) return `${presetList}<div class="card"><div class="empty"><div class="e">🎉</div>${TT('Lege ein eigenes Event an oder lade ein offizielles Preset.', 'Create your own event or load an official preset.')}
+      <div class="row" style="justify-content:center;margin-top:14px"><button class="btn pri" data-act="eventNew">＋ ${TT('Event erstellen', 'Create event')}</button><button class="btn" data-act="eventImport">${TT('Event-JSON importieren', 'Import event JSON')}</button></div></div></div>
+      <input type="file" id="eventImportFile" accept=".json,application/json" hidden>`;
+    const plan = L.eventPlan(event, profile, A.getNow(), A.hpd(L.income(profile, A.getNow(), event.currency)));
+    const progress = L.eventProgress(profile, event.id), days = plan.daysLeft == null ? null : Math.ceil(plan.daysLeft);
+    const expired = plan.endTs != null && plan.endTs < A.getNow();
+    const rows = plan.rows, totalNeed = rows.reduce((sum, row) => sum + row.need, 0), totalHave = rows.reduce((sum, row) => sum + row.have, 0);
+    const affordable = rows.filter((row) => row.pet.source !== 'box' && row.pet.price > 0 && row.missing > 0 && Math.floor((plan.money || 0) / row.pet.price) > 0)
+      .sort((a, b) => b.pet.price - a.pet.price)[0];
+    const expiryTip = days != null && days <= 7 && !expired && affordable ?
+      `${TT('Noch', 'Only')} ${days} ${TT('Tage bis Event-Ende – deine', 'days until the event ends – your')} ${L.num(plan.money || 0)} ${esc(event.currency)} ${TT('reichen noch für', 'are still enough for')} ${Math.min(affordable.missing, Math.floor((plan.money || 0) / affordable.pet.price))}× ${esc(affordable.pet.name)} (${M(affordable.pet.price, event.currency)}).` : '';
+    const petRows = rows.map((row) => {
+      const pet = row.pet, box = pet.source === 'box' ? eventBoxById(event, pet.boxId) : null;
+      const priceText = box ? `${Math.round(pet.chance * 1000) / 10}% · ${esc(box.name)} · ${M(box.price, event.currency)}` : pet.price === 0 ? TT('Kostenlos', 'Free') : M(pet.price, event.currency);
+      return `<tr><td><span class="em">${esc(pet.emoji || '🐾')}</span> <b>${esc(pet.name)}</b><div class="mut">${esc(pet.rarity || '')}</div></td><td>${priceText}</td>
+        <td class="r"><input class="event-number" type="number" min="1" max="100000" step="1" value="${row.need}" data-event-goal="${esc(event.id)}" data-event-pet="${esc(pet.id)}" aria-label="${TT('Ziel', 'Goal')} ${esc(pet.name)}"></td>
+        <td class="r"><input class="event-number" type="number" min="0" step="1" value="${progress.stock[pet.id] || 0}" data-event-stock="${esc(event.id)}" data-event-pet="${esc(pet.id)}" aria-label="${TT('Bestand', 'Stock')} ${esc(pet.name)}"></td>
+        <td class="r"><b>${row.have}/${row.need}</b></td><td class="r">${row.missing || '✓'}</td>
+        <td class="nowrap">${box ? '' : `<button class="btn sm" data-act="eventBuy" data-event-id="${esc(event.id)}" data-id="${esc(pet.id)}">🛒</button>`}
+          <button class="btn sm ghost" data-act="eventDrop" data-event-id="${esc(event.id)}" data-id="${esc(pet.id)}">＋</button>
+          <button class="btn sm ghost" data-act="eventPetEdit" data-event-id="${esc(event.id)}" data-id="${esc(pet.id)}">✏️</button></td></tr>`;
+    }).join('');
+    const checklist = (event.checklist || []).map((item) => `<label class="row" style="gap:10px;padding:7px 0"><input type="checkbox" data-event-check="${esc(event.id)}" data-id="${esc(item.id)}" ${progress.checklist[item.id] ? 'checked' : ''}><span>${esc(item.label)}</span></label>`).join('');
+    const miniStats = L.minigameStats(profile, event.id);
+    const boxCards = (plan.groups || []).map((group) => `<div class="it"><span class="em">${esc(group.box.emoji || '🎁')}</span><div class="tx"><b>${esc(group.box.name)}</b><span>${TT('Erwartet', 'Expected')}: ${L.num(group.expected)} · ${M(group.cost, event.currency)}</span></div><button class="btn sm ghost" data-act="eventBoxEdit" data-event-id="${esc(event.id)}" data-id="${esc(group.box.id)}">✏️</button><button class="btn sm" data-act="eventBox" data-event-id="${esc(event.id)}" data-id="${esc(group.box.id)}">${TT('Öffnen / loggen', 'Open / log')}</button></div>`).join('');
+    return `${presetList}
+      <div class="card"><div class="row sb wrap"><div><h2 style="margin:0">${esc(event.name)}${event.archived ? ` <span class="chip">${TT('Archiviert', 'Archived')}</span>` : ''}</h2>
+        <div class="hint">${esc(event.currency)} · ${event.ends ? `${TT('Endet am', 'Ends')} ${esc(event.ends)}` : TT('Ohne Enddatum', 'No end date')}${event.presetId ? ` · v${event.version || 1}` : ''}</div></div>
+        <div class="row wrap"><button class="btn" data-act="eventEdit" data-id="${esc(event.id)}">✏️</button><button class="btn" data-act="eventExport" data-id="${esc(event.id)}">${TT('Exportieren', 'Export')}</button>
+          <button class="btn ${event.archived ? 'good' : 'ghost'}" data-act="eventArchive" data-id="${esc(event.id)}" data-v="${event.archived ? '0' : '1'}">${event.archived ? TT('Reaktivieren', 'Restore') : TT('Ins Archiv', 'Archive')}</button></div></div>
+        <div class="row wrap" style="margin-top:12px"><div class="chip vio">${TT('Kontostand', 'Balance')}: ${plan.money == null ? '–' : M(plan.money, event.currency)}</div><button class="btn sm" data-act="eventMoney" data-id="${esc(event.id)}">💰 ${TT('Kontostand setzen', 'Set balance')}</button>
+          <span class="chip">${TT('Ø pro Stunde', 'Avg per hour')}: ${M(plan.rate, event.currency)}</span><span class="chip">${TT('Pet-Ziele', 'Pet goals')}: ${totalHave}/${totalNeed}</span></div>
+        ${event.ends && days != null ? `<div class="banner" style="margin-top:12px"><span style="font-size:24px">${expired || days <= 3 ? '⚠️' : '🗓️'}</span><div><b>${expired ? TT('Event abgelaufen', 'Event ended') : `${TT('Noch', 'Time left')}: ${days} ${TT('Tage', 'days')}`}</b><div class="hint">${expiryTip || `${TT('Offene Event-Kosten', 'Remaining event cost')}: ${M(plan.remaining, event.currency)} · ${TT('Prognose zum Ende', 'Projected at end')}: ${M(plan.budget, event.currency)}`}</div></div></div>` : ''}
+      </div>
+      <div class="grid g2"><div class="card"><h3>🐾 ${TT('Ziele und Fortschritt', 'Goals and progress')} <span class="sp"></span><button class="btn sm" data-act="eventPetAdd" data-id="${esc(event.id)}">＋ ${TT('Pet', 'Pet')}</button></h3>
+        ${rows.length ? `<table><tr><th>${TT('Pet', 'Pet')}</th><th>${TT('Preis / Quelle', 'Price / source')}</th><th class="r">${TT('Ziel', 'Goal')}</th><th class="r">${TT('Bestand', 'Stock')}</th><th class="r">${TT('Hast du', 'Have')}</th><th class="r">${TT('Fehlt', 'Missing')}</th><th></th></tr>${petRows}</table>` : `<div class="empty">${TT('Noch keine Pets. Füge ein Ziel hinzu oder importiere ein Event-Preset.', 'No pets yet. Add a goal or import an event preset.')}</div>`}</div>
+        <div class="card"><h3>📈 ${TT('Event-Planung', 'Event planning')} <span class="sp"></span><button class="btn sm" data-act="eventBoxAdd" data-id="${esc(event.id)}">＋ ${TT('Box', 'Box')}</button></h3><div class="row sb"><span>${TT('Verbleibende Kosten', 'Remaining cost')}</span><b>${M(plan.remaining, event.currency)}</b></div>
+          <div class="row sb"><span>${TT('Kontostand', 'Balance')}</span><b>${plan.money == null ? '–' : M(plan.money, event.currency)}</b></div>
+          <div class="row sb"><span>${TT('Bis Event-Ende prognostiziert', 'Projected by event end')}</span><b>${M(plan.budget, event.currency)}</b></div>
+          <div class="row sb"><span>${TT('Benötigt pro Tag', 'Needed per day')}</span><b>${M(plan.reqPerDay, event.currency)}</b></div>
+          ${boxCards ? `<div class="sep"></div><h4>${TT('Event-Boxen', 'Event boxes')}</h4><div class="list">${boxCards}</div>` : ''}</div></div>
+      <div class="grid g2"><div class="card"><h3>✅ ${TT('Event-Checkliste', 'Event checklist')} <span class="sp"></span><button class="btn sm" data-act="eventChecklistAdd" data-id="${esc(event.id)}">＋ ${TT('Punkt', 'Item')}</button></h3>
+        ${checklist || `<div class="hint">${TT('Noch keine einmaligen Belohnungen eingetragen.', 'No one-time rewards added yet.')}</div>`}</div>
+        <div class="card"><h3>🎮 ${TT('Minigame-Effizienz', 'Minigame efficiency')} <span class="sp"></span><button class="btn sm" data-act="eventMinigame" data-id="${esc(event.id)}">＋ ${TT('Runde', 'Round')}</button></h3>
+          ${miniStats.length ? `<table><tr><th>${TT('Minigame', 'Minigame')}</th><th class="r">${TT('Runden', 'Rounds')}</th><th class="r">${TT('Verdient', 'Earned')}</th><th class="r">${TT('pro Minute', 'per minute')}</th></tr>${miniStats.map((stat) => `<tr><td>${esc(stat.name)}</td><td class="r">${stat.rounds}</td><td class="r">${M(stat.earnings, event.currency)}</td><td class="r"><b>${M(stat.perMinute, event.currency)}</b></td></tr>`).join('')}</table>` : `<div class="hint">${TT('Trage Rundenverdienste oder positive OCR-Deltas mit der Dauer ein, um Minigames zu vergleichen.', 'Log round earnings or positive OCR deltas with their duration to compare minigames.')}</div>`}
+        </div></div>
+      <div class="card"><h3>${TT('Alle verwalteten Events', 'All managed events')} <span class="sp"></span><button class="btn sm pri" data-act="eventNew">＋ ${TT('Event erstellen', 'Create event')}</button><button class="btn sm" data-act="eventImport">${TT('Event-JSON importieren', 'Import event JSON')}</button></h3>
+        ${active.length ? `<div class="list">${active.map((candidate) => `<div class="it"><span class="em">🎉</span><div class="tx"><b>${esc(candidate.name)}</b><span>${esc(candidate.currency)}${candidate.ends ? ` · ${esc(candidate.ends)}` : ''} · v${candidate.version || 1}</span></div><button class="btn sm ${candidate.id === event.id ? 'pri' : ''}" data-act="eventSelect" data-id="${esc(candidate.id)}">${TT('Öffnen', 'Open')}</button></div>`).join('')}</div>` : ''}
+        ${archived.length ? `<details style="margin-top:10px"><summary>${TT('Archivierte Events', 'Archived events')} (${archived.length})</summary><div class="list" style="margin-top:8px">${archived.map((candidate) => `<div class="it"><span class="em">📦</span><div class="tx"><b>${esc(candidate.name)}</b><span>${esc(candidate.currency)} · ${esc(candidate.ends || '')}</span></div><button class="btn sm" data-act="eventSelect" data-id="${esc(candidate.id)}">${TT('Öffnen', 'Open')}</button></div>`).join('')}</div></details>` : ''}</div>
+      <input type="file" id="eventImportFile" accept=".json,application/json" hidden>`;
   }
 
   // ---------- Statistik ----------
@@ -87,7 +357,7 @@
     let cum = 0; const earn = inc.sessions.map((x) => { cum += x.st.gain; return [x.s.endTs, cum, `Verdient insgesamt\n${M(cum)}\n${L.fmtDT(x.s.endTs)}`]; });
     let cs = 0; const spent = p.purchases.slice().sort((a, b) => a.ts - b.ts).map((x) => { cs += x.qty * x.unitPrice; return [x.ts, cs, `Ausgegeben insgesamt\n${M(cs)}`]; });
     return `<div class="grid g4">${kpi('Verdient gesamt', K(inc.gain), `${inc.sessions.length} Sessions · ${inc.activeDays} Tage`, 'glow')}${kpi('Ausgegeben', K(spentTotal), `${p.purchases.length} Käufe`)}${kpi('Spielzeit', L.num1(inc.hours) + ' h', `Ø ${L.num1(inc.hoursPerActiveDay)} h pro aktivem Tag`)}${kpi('Ø pro Stunde', K(inc.perHour), best ? `Bestwert ${K(best.st.perHour)} (${L.fmtDay(best.s.startTs)})` : '')}</div>
-      <div class="grid g2"><div class="card"><h3>💵 Gewinn pro Session</h3>${P1.gainChart(p)}<div class="legend"><span><i style="background:${p.color}"></i>Gewinn</span><span><i style="background:#ffbe3d"></i>pro Stunde</span></div></div><div class="card"><h3>📅 Einkommen pro Tag</h3>${P1.dayChart(p, plan)}</div></div>
+      <div class="grid g2"><div class="card"><h3>💵 Gewinn pro Session</h3>${P1.gainChart(p)}<div class="legend"><span><i style="background:${esc(p.color)}"></i>Gewinn</span><span><i style="background:#ffbe3d"></i>pro Stunde</span></div></div><div class="card"><h3>📅 Einkommen pro Tag</h3>${P1.dayChart(p, plan)}</div></div>
       <div class="grid g2"><div class="card"><h3>⏰ Beste Tageszeit (Ø pro Stunde)</h3>${C.bars({ h: 250, yFmt: (v) => L.compact(v), colors: ['#8b6cff', '#38e3a0'], bars: hod.map((x) => ({ label: String(x.hour), value: x.rate, color: '#8b6cff', gradient: bestH && x.hour === bestH.hour ? 1 : 0, tip: x.rate != null ? `${x.hour}:00 Uhr\n${M(x.rate)} pro Std\n(${L.num1(x.hours)} h Daten)` : '' })) })}${bestH ? `<div class="hint">Am besten läuft es um <b>${bestH.hour} Uhr</b> (${K(bestH.rate)}/h). Nicht jede Uhrzeit hat Daten.</div>` : ''}</div>
         <div class="card"><h3>🧮 Verdient vs. ausgegeben</h3>${C.line({ h: 250, yFmt: (v) => L.compact(v), series: [{ color: '#4da3ff', area: true, pts: earn, dots: true }, { color: '#ffb33d', step: true, pts: spent, dots: true }].filter((x) => x.pts.length) })}<div class="legend"><span><i style="background:#4da3ff"></i>Verdient (kumuliert)</span><span><i style="background:#ffb33d"></i>Ausgegeben (kumuliert)</span></div></div></div>
       <div class="card"><h3>🏆 Highlights</h3><div class="row wrap" style="gap:12px">${bestG ? `<span class="chip good">Größter Gewinn: ${K(bestG.st.gain)} (${L.fmtDay(bestG.s.startTs)})</span>` : ''}${best ? `<span class="chip vio">Schnellste Session: ${K(best.st.perHour)}/h</span>` : ''}${bestH ? `<span class="chip">Beste Uhrzeit: ${bestH.hour}:00</span>` : ''}<span class="chip">Ø pro Session: ${K(inc.gain / inc.sessions.length)}</span></div></div>`;
@@ -104,10 +374,13 @@
     const list = ev.filter((e) => ui.histFilter === 'all' || e.t === ui.histFilter);
     const row = (e) => {
       const x = e.x;
-      if (e.t === 'session') { const st = L.sessionStats(p, x, A.getNow()); return `<div class="it"><span class="em">⏱️</span><div class="tx"><b>Session ${st.active ? '(läuft)' : ''}</b><span>${L.fmtDT(x.startTs)} · ${L.dur(st.dur)} · Start ${M(x.startMoney)}</span></div><b class="${st.gain >= 0 ? 'pos' : 'neg'}">${st.gain == null ? '' : (st.gain >= 0 ? '+' : '') + M(st.gain)}</b><button class="btn sm" data-act="editSession" data-id="${x.id}">✏️</button></div>`; }
-      if (e.t === 'purchase') return `<div class="it"><span class="em">${L.itemEmoji(s, x.item)}</span><div class="tx"><b>${x.qty}× ${esc(L.itemName(s, x.item))}</b><span>${L.fmtDT(x.ts)} · Kauf</span></div><b class="warn">−${M(x.qty * x.unitPrice)}</b><button class="btn sm" data-act="editPurchase" data-id="${x.id}">✏️</button><button class="btn sm bad" data-act="delPurchase" data-id="${x.id}">🗑</button></div>`;
-      if (e.t === 'drop') { const pet = L.pet(s, x.petId); return `<div class="it"><span class="em">${pet ? pet.emoji : '🐾'}</span><div class="tx"><b>${x.qty}× ${pet ? esc(pet.name) : '?'} bekommen</b><span>${L.fmtDT(x.ts)} · ohne Kauf</span></div><span class="chip vio">+${x.qty}</span><button class="btn sm" data-act="editDrop" data-id="${x.id}">✏️</button><button class="btn sm bad" data-act="delDrop" data-id="${x.id}">🗑</button></div>`; }
-      return `<div class="it"><span class="em">💰</span><div class="tx"><b>Geld gesetzt: ${M(x.money)}</b><span>${L.fmtDT(x.ts)}</span></div><button class="btn sm bad" data-act="delMoney" data-id="${x.ts}">🗑</button></div>`;
+      if (e.t === 'session') { const currency = L.normalizeCurrency(x.currency), st = L.sessionStats(p, x, A.getNow(), currency); return `<div class="it"><span class="em">⏱️</span><div class="tx"><b>Session ${st.active ? '(läuft)' : ''}</b><span>${L.fmtDT(x.startTs)} · ${L.dur(st.dur)} · Start ${M(x.startMoney, currency)}</span></div><b class="${st.gain >= 0 ? 'pos' : 'neg'}">${st.gain == null ? '' : (st.gain >= 0 ? '+' : '') + M(st.gain, currency)}</b><button class="btn sm" data-act="editSession" data-id="${esc(x.id)}">✏️</button></div>`; }
+      if (e.t === 'purchase') return `<div class="it"><span class="em">${esc(L.itemEmoji(s, x.item))}</span><div class="tx"><b>${x.qty}× ${esc(L.itemName(s, x.item))}</b><span>${L.fmtDT(x.ts)} · ${esc(L.normalizeCurrency(x.currency))}</span></div><b class="warn">−${M(x.qty * x.unitPrice, x.currency)}</b><button class="btn sm" data-act="editPurchase" data-id="${esc(x.id)}">✏️</button><button class="btn sm bad" data-act="delPurchase" data-id="${esc(x.id)}">🗑</button></div>`;
+      if (e.t === 'drop') {
+        const event = x.eventId && L.event(s, x.eventId), eventPet = event && event.pets.find((pet) => pet.id === x.eventPetId), pet = eventPet || L.pet(s, x.petId);
+        return `<div class="it"><span class="em">${esc(pet ? pet.emoji : '🐾')}</span><div class="tx"><b>${x.qty}× ${pet ? esc(pet.name) : '?'} bekommen</b><span>${L.fmtDT(x.ts)} · ${event ? `${esc(event.name)} · ` : ''}${I18n.T('ohne Kauf', 'no purchase')}</span></div><span class="chip vio">+${x.qty}</span>${event ? '' : `<button class="btn sm" data-act="editDrop" data-id="${esc(x.id)}">✏️</button>`}<button class="btn sm bad" data-act="delDrop" data-id="${esc(x.id)}">🗑</button></div>`;
+      }
+      return `<div class="it"><span class="em">💰</span><div class="tx"><b>Geld gesetzt: ${M(x.money, x.currency)}</b><span>${L.fmtDT(x.ts)} · ${esc(L.normalizeCurrency(x.currency))}</span></div><button class="btn sm bad" data-act="delMoney" data-id="${x.ts}">🗑</button></div>`;
     };
     return `<div class="card"><h3>🗂️ Verlauf von ${esc(p.name)} <span class="sp"></span><div class="seg">${[['all', 'Alles'], ['session', 'Sessions'], ['purchase', 'Käufe'], ['drop', 'Bekommen']].map(([k, l]) => `<button class="${ui.histFilter === k ? 'on' : ''}" data-act="hfilter" data-v="${k}">${l}</button>`).join('')}</div></h3><div class="list">${list.length ? list.map(row).join('') : '<div class="empty">Noch nichts eingetragen.</div>'}</div></div>`;
   }
@@ -116,12 +389,15 @@
   function pSettings() {
     const s = S(), p = A.P(), st = s.settings, m = s.meta, f = p.features, info = A.info, srv = A.getMode() === 'server', TT = I18n.T;
     const b = (path) => `data-bind="${path}"`, chk = (path, v, label) => `<label class="row" style="gap:10px;padding:5px 0"><input type="checkbox" ${b(path)} ${v ? 'checked' : ''}> ${label}</label>`;
-    const ocr = Object.assign({ enabled: false, rect: null }, m.ocr || {});
-    const ocrCard = srv && info.os === 'windows' ? `<div class="card"><h3>🔎 Live-Bucks-Erkennung (optional)</h3>
-      <div class="hint">${TT('PetTracker liest ausschließlich den von dir markierten Bildschirmausschnitt lokal mit Windows-OCR. Es gibt keinen Zugriff auf Roblox-Speicher. Eine Garantie zur Vereinbarkeit mit Roblox-Regeln kann nicht gegeben werden.', 'PetTracker reads only the screen area you select, locally with Windows OCR. It does not access Roblox memory. Compatibility with Roblox rules cannot be guaranteed.')}</div>
-      <div class="row wrap" style="margin-top:10px"><button class="btn" data-act="ocrCalibrate">▣ ${TT('Bereich durch Ziehen festlegen', 'Select area by dragging')}</button>
+    const ocr = Object.assign({ enabled: false, rect: null, currency: 'bucks' }, m.ocr || {});
+    const ocrCurrency = L.normalizeCurrency(ocr.currency);
+    const ocrCurrencies = [...new Set(['Bucks', 'Gingerbread'].concat((s.events || []).map((event) => L.normalizeCurrency(event.currency))))];
+    const ocrCard = srv && info.os === 'windows' ? `<div class="card"><h3>🔎 ${TT('Live-Währungserkennung (optional)', 'Live currency recognition (optional)')}</h3>
+      <div class="hint">${TT('PetTracker liest ausschließlich den von dir markierten Bucks- oder Gingerbread-Bildausschnitt lokal mit Windows-OCR. Es gibt keinen Zugriff auf Roblox-Speicher. Eine Garantie zur Vereinbarkeit mit Roblox-Regeln kann nicht gegeben werden.', 'PetTracker reads only the Bucks or Gingerbread screen area you select, locally with Windows OCR. It does not access Roblox memory. Compatibility with Roblox rules cannot be guaranteed.')}</div>
+      <div class="field ocr-currency"><label>${TT('Abgelesene Währung', 'Currency to read')}</label><select data-bind="meta.ocr.currency">${ocrCurrencies.map((currency) => `<option value="${esc(currency)}" ${ocrCurrency === currency ? 'selected' : ''}>${esc(currency)}</option>`).join('')}</select></div>
+      <div class="row wrap" style="margin-top:10px"><button class="btn" data-act="ocrCalibrate">▣ ${TT('Bucks-/Gingerbread-Bereich durch Ziehen festlegen', 'Select Bucks/Gingerbread area by dragging')}</button>
       ${ocr.rect ? `<span class="chip">${ocr.rect.width} × ${ocr.rect.height} px</span><button class="btn ${ocr.enabled ? 'bad' : 'good'}" data-act="ocrToggle" data-v="${ocr.enabled ? '0' : '1'}">${ocr.enabled ? TT('OCR deaktivieren', 'Disable OCR') : TT('OCR aktivieren', 'Enable OCR')}</button>` : `<span class="chip">${TT('Noch kein Bereich festgelegt', 'No area selected yet')}</span>`}</div>
-      <div class="hint" style="margin-top:8px">${esc(ui.ocrStatus || (ocr.enabled ? TT('Aktiv – wird nur während einer Session abgefragt.', 'Enabled – only polled during a session.') : TT('Deaktiviert', 'Disabled')))}</div></div>` : '';
+      <div class="ocr-preview" role="status" aria-live="polite"><span>${TT('Live-Vorschau', 'Live preview')}</span><b data-ocr-preview>${esc(ui.ocrStatus || (ocr.rect ? TT('Zahl wird gelesen …', 'Reading number …') : TT('Noch kein Bereich gewählt.', 'No area selected.')))}</b></div></div>` : '';
     const u = ui.upd, uTxt = !u ? '' : u.error ? `<span class="neg">${esc(u.error)}</span>` : u.available ? `<span class="chip good">🚀 v${esc(u.latest)} ${TT('verfügbar', 'available')}</span> <button class="btn pri sm" data-act="showUpdate">${TT('Details & aktualisieren', 'Details & update')}</button>` : `<span class="pos">✓ ${TT('Du hast die neueste Version', 'You have the latest version')}</span>`;
     return `<div class="grid g2"><div class="card"><h3>⚙️ Allgemein</h3>
         <div class="two"><div class="field"><label>Sprache / Language</label><select ${b('meta.lang')}><option value="de" ${m.lang === 'de' ? 'selected' : ''}>🇩🇪 Deutsch</option><option value="en" ${m.lang === 'en' ? 'selected' : ''}>🇬🇧 English</option></select></div>
@@ -131,7 +407,7 @@
         <div class="field"><label>Sicherheit bei Eggs/Boxen: ${Math.round(st.confidence * 100)}%</label><input type="range" ${b('settings.confidence')} min="0.5" max="0.99" step="0.01" value="${st.confidence}"><div class="hint">„${Math.round(st.confidence * 100)}% sicher“ heißt: in ${Math.round(st.confidence * 10)} von 10 Fällen reichen so viele.</div></div>
         <div class="field"><label>Event-Bonus (%)</label><input type="number" ${b('settings.bonusPct')} value="${st.bonusPct}" min="0"></div></div>
       <div class="card"><h3>👤 Profil: ${esc(p.name)}</h3><div class="two"><div class="field"><label>Name</label><input type="text" ${b('@name')} value="${esc(p.name)}"></div><div class="field"><label>Avatar (Emoji)</label><input type="text" ${b('@avatar')} value="${esc(p.avatar)}" maxlength="4"></div></div>
-        <div class="two"><div class="field"><label>Farbe</label><input type="color" ${b('@color')} value="${p.color}" style="height:42px;padding:3px"></div><div class="field"><label>PIN</label><button class="btn" data-act="pin">${p.pin ? '🔒 ' + TT('PIN ändern / entfernen', 'Change / remove PIN') : '🔓 ' + TT('PIN festlegen', 'Set PIN')}</button></div></div>
+        <div class="two"><div class="field"><label>Farbe</label><input type="color" ${b('@color')} value="${esc(p.color)}" style="height:42px;padding:3px"></div><div class="field"><label>PIN</label><button class="btn" data-act="pin">${p.pin ? '🔒 ' + TT('PIN ändern / entfernen', 'Change / remove PIN') : '🔓 ' + TT('PIN festlegen', 'Set PIN')}</button></div></div>
         <div class="field"><label>${TT('Was soll angezeigt werden?', 'What should be shown?')}</label>${chk('@features.sessions', f.sessions, '📊 ' + TT('Sessions & Geld', 'Sessions & money'))}${chk('@features.inventory', f.inventory, '🎒 ' + TT('Inventar & Eggs', 'Inventory & eggs'))}${chk('@features.event', f.event, '🎯 ' + TT('Event ausreizen (Ziele, Eggs/Boxen, Planer)', 'Max out an event (goals, eggs/boxes, planner)'))}</div>
         ${chk('meta.pip', m.pip !== false, '🤖 ' + TT('Pip darf Kommentare und Witze machen', 'Pip may make comments and jokes'))}
         <div class="row wrap" style="margin-top:8px"><button class="btn" data-act="tour">🎓 ${TT('Tutorial nochmal ansehen', 'Replay tutorial')}</button><button class="btn" data-act="newProfile">＋ ${TT('Weiteres Profil', 'Add profile')}</button>${s.profiles.length > 1 ? `<button class="btn bad" data-act="delProfile">${TT('Dieses Profil löschen', 'Delete this profile')}</button>` : ''}</div></div></div>
@@ -147,15 +423,15 @@
   }
 
   // ---------- Shell ----------
-  const TITLES = { dashboard: 'Übersicht', sessions: 'Sessions', pets: 'Pets', inventar: 'Inventar', boxen: 'Eggs & Boxen', planer: 'Planer', stats: 'Statistik', history: 'Verlauf', settings: 'Einstellungen' };
-  const NAV = [['dashboard', '📊', 'Übersicht', () => true], ['sessions', '⏱️', 'Sessions', (f) => f.sessions], ['pets', '🐾', 'Pets', (f) => f.event], ['inventar', '🎒', 'Inventar', (f) => f.inventory], ['boxen', '🎁', 'Eggs & Boxen', (f) => f.event], ['planer', '🎯', 'Planer', (f) => f.event], ['stats', '📈', 'Statistik', (f) => f.sessions], ['history', '🗂️', 'Verlauf', () => true], ['settings', '⚙️', 'Einstellungen', () => true]];
-  const PAGES = { dashboard: P1.pDashboard, sessions: P1.pSessions, pets: pPets, inventar: window.PagesInv.pInventar, boxen: pBoxen, planer: pPlaner, stats: pStats, history: pHistory, settings: pSettings };
+  const TITLES = { dashboard: 'Übersicht', sessions: 'Sessions', pets: 'Pets', inventar: 'Inventar', boxen: 'Eggs & Boxen', planer: 'Planer', events: 'Events', stats: 'Statistik', history: 'Verlauf', settings: 'Einstellungen' };
+  const NAV = [['dashboard', '📊', 'Übersicht', () => true], ['sessions', '⏱️', 'Sessions', (f) => f.sessions], ['pets', '🐾', 'Pets', (f) => f.event], ['inventar', '🎒', 'Inventar', (f) => f.inventory], ['boxen', '🎁', 'Eggs & Boxen', (f) => f.event], ['planer', '🎯', 'Planer', (f) => f.event], ['events', '🎉', 'Events', (f) => f.event], ['stats', '📈', 'Statistik', (f) => f.sessions], ['history', '🗂️', 'Verlauf', () => true], ['settings', '⚙️', 'Einstellungen', () => true]];
+  const PAGES = { dashboard: P1.pDashboard, sessions: P1.pSessions, pets: pPets, inventar: window.PagesInv.pInventar, boxen: pBoxen, planer: pPlaner, events: pEvents, stats: pStats, history: pHistory, settings: pSettings };
   const allowed = (r, f) => { const n = NAV.find((x) => x[0] === r); return !!n && n[3](f); };
   function miniHUD() {
     const p = A.P(), s = S(), active = L.activeSession(p), eggs = s.boxes.filter((box) => box.kind === 'egg');
     const timer = active ? `<span data-timer="${active.startTs}">00:00:00</span>` : `<span>${I18n.T('Keine Session', 'No session')}</span>`;
     const eggOptions = eggs.map((egg) => `<option value="${esc(egg.id)}">${esc(egg.name)} · ${A.M(egg.price)}</option>`).join('');
-    return `<div class="mini-hud"><div class="mini-hud-head">🐾 PetTracker HUD <span class="sp"></span><button class="btn sm ghost" data-act="restoreHUD" title="${I18n.T('Normale Ansicht', 'Return to full window')}">↗</button></div>
+    return `<div class="mini-hud"><div class="mini-hud-head"><span class="mini-hud-drag" data-hud-drag>🐾 PetTracker HUD</span><span class="sp"></span><button class="btn sm pri" data-act="restoreHUD">${I18n.T('Vergrößern', 'Expand')}</button></div>
       <div class="mini-hud-stats"><span>⏱ <b>${timer}</b></span><span class="sp"></span><span>💵 <b data-hud-rate>–</b></span></div>
       <div class="mini-hud-actions">${eggs.length ? `<select id="hudEggSelect" aria-label="${I18n.T('Egg auswählen', 'Select egg')}">${eggOptions}</select>` : ''}
         <button class="btn" data-act="hudEgg" ${eggs.length ? '' : 'disabled'}>＋1 Egg</button>
@@ -169,7 +445,7 @@
     const hudButton = A.getMode() === 'server' && A.info.os === 'windows' ? '<button class="btn sm" data-act="miniHUD">▣ Mini HUD</button>' : '';
     const upd = ui.upd && ui.upd.available && s.meta.skipVersion !== ui.upd.latest ? `<div class="upd-banner">🚀 ${TT('Update verfügbar', 'Update available')}: <b>v${esc(ui.upd.latest)}</b><button class="btn sm pri" data-act="showUpdate">${TT('Ansehen', 'View')}</button></div>` : '';
     return `<div class="app"><aside class="side"><div class="logo"><div class="mark">🐾</div><div>PetTracker<small>${TT('Dein Spiel-Tracker', 'Your game tracker')}</small></div></div>
-      <div class="who">${s.profiles.map((q) => `<button class="${q.id === p.id ? 'on' : ''}" data-act="profile" data-id="${q.id}" title="${esc(q.name)}"><i style="background:${q.color}"></i>${esc(q.avatar)} ${esc(q.name)}</button>`).join('')}</div>
+      <div class="who">${s.profiles.map((q) => `<button class="${q.id === p.id ? 'on' : ''}" data-act="profile" data-id="${esc(q.id)}" title="${esc(q.name)}"><i style="background:${esc(q.color)}"></i>${esc(q.avatar)} ${esc(q.name)}</button>`).join('')}</div>
       <nav class="nav">${NAV.filter((n) => n[3](f)).map(([k, ic, t]) => `<a class="${route === k ? 'on' : ''}" data-act="nav" data-id="${k}"><span class="ic">${ic}</span>${t}</a>`).join('')}</nav><div class="spacer"></div>
       <div class="foot">${f.event && s.settings.eventEnd ? `🗓️ Event noch <b>${L.num1(dl)}</b> Tage<br>` : ''}<a class="link" data-act="switchProfile">🔄 ${TT('Profil wechseln', 'Switch profile')}</a><br><span id="saved">✓ gespeichert</span> · ${A.info.version === 'dev' ? 'dev' : 'v' + esc(A.info.version)}</div></aside>
       <main class="main">${upd}<div class="top"><h1>${TITLES[route]}<small>${esc(p.name)}</small></h1>
@@ -178,7 +454,30 @@
         <div class="view" id="view">${body}</div></main></div>`;
   }
   const doneSets = {};
+  async function restoreBackup() {
+    const button = document.querySelector('[data-act="restoreBackup"]');
+    const status = document.getElementById('dataRecoveryStatus');
+    button.disabled = true;
+    status.textContent = I18n.T('Wiederherstellung läuft …', 'Restoring backup …');
+    try {
+      const response = await fetch('/api/state/restore', { method: 'POST' });
+      if (!response.ok) throw new Error((await response.text()) || 'Backup konnte nicht wiederhergestellt werden.');
+      location.reload();
+    } catch (error) {
+      status.textContent = error.message || String(error);
+      button.disabled = false;
+    }
+  }
   function render() {
+    const root = document.getElementById('root');
+    if (A.getRecoveryError()) {
+      root.innerHTML = `<div class="onb"><div class="onb-bg"></div><div class="onb-box"><h1>⚠️ ${I18n.T('Datendatei beschädigt', 'Data file is damaged')}</h1>
+        <p class="onb-sub">${I18n.T('Die Daten wurden nicht in einen lokalen Dummy-Modus geladen, damit keine Backups überschrieben werden.', 'The data was not loaded into a local fallback mode, so backups will not be overwritten.')}</p>
+        <p id="dataRecoveryError" class="hint"></p><button class="btn pri big" data-act="restoreBackup">${I18n.T('Letztes Backup wiederherstellen', 'Restore latest backup')}</button>
+        <p id="dataRecoveryStatus" class="hint" role="status" aria-live="polite"></p></div></div>`;
+      document.getElementById('dataRecoveryError').textContent = A.getRecoveryError();
+      return;
+    }
     const S_ = S(); if (!S_.profiles.length) { document.getElementById('root').innerHTML = '<div class="onb-bg"></div>'; return; }
     A.setNow(); A.setAccent(); I18n.set(S_.meta.lang);
     document.body.classList.toggle('hud-mode', ui.hud === true);
@@ -192,7 +491,7 @@
     const old = document.getElementById('view'); const sc = old && lastRoute === route ? old.scrollTop : 0;
     let body; try { body = PAGES[route](); } catch (e) { console.error(e); body = `<div class="card"><div class="empty"><div class="e">⚠️</div>Fehler beim Anzeigen: ${esc(e.message)}</div></div>`; }
     document.getElementById('root').innerHTML = shell(body);
-    const root = document.getElementById('root'); I18n.apply(root);
+    I18n.apply(root);
     const v = document.getElementById('view'); v.scrollTop = sc;
     if (lastRoute !== route) animate = true; lastRoute = route;
     countUp(); updateTimers();
@@ -235,73 +534,97 @@
   async function restoreForHUDAction(action) {
     try { await setHUDMode(false); action(); } catch (error) { toastError(error); }
   }
+  const setOCRStatus = (status) => {
+    ui.ocrStatus = status;
+    const preview = document.querySelector('[data-ocr-preview]');
+    if (preview) preview.textContent = status;
+  };
   async function calibrateOCR() {
     try {
       const response = await fetch('/api/ocr/calibrate', { method: 'POST' });
       if (!response.ok) throw new Error((await response.text()) || 'OCR-Bereich konnte nicht festgelegt werden.');
       const result = await response.json();
+      setOCRStatus(I18n.T('Vorschau wird gestartet …', 'Starting preview …'));
       A.act(() => {
-        S().meta.ocr = Object.assign({ enabled: false, sessionId: '', lastMoney: null, pendingMoney: null, pendingCount: 0 }, S().meta.ocr || {}, { enabled: false, rect: result.rect, sessionId: '', lastMoney: null, pendingMoney: null, pendingCount: 0 });
+        S().meta.ocr = Object.assign({ enabled: false, currency: 'bucks', sessionId: '', lastMoney: null, lastMoneyTs: null, pendingMoney: null, pendingCount: 0 }, S().meta.ocr || {}, { enabled: false, rect: result.rect, sessionId: '', lastMoney: null, lastMoneyTs: null, pendingMoney: null, pendingCount: 0 });
       }, 'OCR-Bereich gespeichert');
+      setTimeout(pollOCR, 0);
     } catch (error) { toastError(error); }
   }
-  let ocrInFlight = false, lastOCRError = '', ocrPending = { sessionId: '', money: null, count: 0 };
+  let ocrInFlight = false, lastOCRError = '', ocrPending = { sessionId: '', currency: '', money: null, count: 0 };
   async function pollOCR() {
     if (ocrInFlight || A.getMode() !== 'server' || A.info.os !== 'windows') return;
-    const state = S(), config = Object.assign({ enabled: false, sessionId: '', lastMoney: null }, state.meta.ocr || {}), session = L.activeSession(A.P());
-    if (!config || !config.enabled || !session) return;
+    const state = S(), config = Object.assign({ enabled: false, currency: 'Bucks', rect: null }, state.meta.ocr || {});
+    const currency = L.normalizeCurrency(config.currency), profile = A.P(), session = L.activeSession(profile);
+    const account = Object.assign({ sessionId: '', lastMoney: null, lastMoneyTs: null }, profile.ocrAccounts && profile.ocrAccounts[currency] || {});
+    const previewOnly = !config.enabled || !session;
+    if (!config.rect || (previewOnly && A.getRoute() !== 'settings')) return;
     ocrInFlight = true;
     try {
-      const response = await fetch('/api/ocr/read', { method: 'POST' });
+      const response = await fetch(previewOnly ? '/api/ocr/preview' : '/api/ocr/read', {
+        method: 'POST',
+        ...(previewOnly ? { body: JSON.stringify({ rect: config.rect }) } : {}),
+      });
+      if (response.status === 429) return;
       if (!response.ok) {
-        const message = (await response.text()) || 'Live-Bucks-Erkennung fehlgeschlagen.';
-        ocrPending = { sessionId: '', money: null, count: 0 };
-        ui.ocrStatus = message;
+        const message = (await response.text()) || 'Live-Währungserkennung fehlgeschlagen.';
+        ocrPending = { sessionId: '', currency: '', money: null, count: 0 };
+        setOCRStatus(message);
         if (lastOCRError !== message) A.toast(esc(message));
         lastOCRError = message;
         return;
       }
       const result = await response.json();
-      if (!Number.isSafeInteger(result.bucks) || result.bucks < 0) throw new Error('OCR lieferte keinen gültigen Bucks-Kontostand.');
+      if (A.P().id !== profile.id || L.normalizeCurrency(S().meta.ocr.currency) !== currency) {
+        ocrPending = { sessionId: '', currency: '', money: null, count: 0 };
+        return;
+      }
+      if (previewOnly) {
+        if (!Number.isSafeInteger(result.value) || result.value < 0) throw new Error('OCR lieferte keinen gültigen Zahlenwert.');
+        lastOCRError = '';
+        setOCRStatus(`${I18n.T('Erkannt', 'Recognized')}: ${L.num(result.value)} ${currency}`);
+        return;
+      }
+      if (!Number.isSafeInteger(result.bucks) || result.bucks < 0) throw new Error(`OCR lieferte keinen gültigen ${currency}-Kontostand.`);
       lastOCRError = '';
-      ui.ocrStatus = `OCR aktiv · ${result.bucks} Bucks erkannt`;
-      if (config.sessionId !== session.id || config.lastMoney == null) {
-        ocrPending = { sessionId: session.id, money: null, count: 0 };
+      setOCRStatus(`OCR aktiv · ${L.num(result.bucks)} ${currency} erkannt`);
+      if (account.sessionId !== session.id || account.lastMoney == null) {
+        const currentProfile = A.P(), currentSession = L.activeSession(currentProfile);
+        if (currentProfile.id !== profile.id || !currentSession || currentSession.id !== session.id) return;
+        ocrPending = { sessionId: session.id, currency, money: null, count: 0 };
         A.act(() => {
-          const current = S().meta.ocr;
-          current.sessionId = session.id;
-          current.lastMoney = result.bucks;
-          current.pendingMoney = null;
-          current.pendingCount = 0;
-        }, `OCR-Ausgangswert: ${result.bucks} Bucks`);
+          currentProfile.ocrAccounts = currentProfile.ocrAccounts || {};
+          currentProfile.ocrAccounts[currency] = { sessionId: session.id, lastMoney: result.bucks, lastMoneyTs: Date.now() };
+        }, `OCR-Ausgangswert: ${L.num(result.bucks)} ${currency}`);
         return;
       }
-      if (result.bucks === config.lastMoney) {
-        ocrPending = { sessionId: session.id, money: null, count: 0 };
+      if (result.bucks === account.lastMoney) {
+        ocrPending = { sessionId: session.id, currency, money: null, count: 0 };
         return;
       }
-      if (ocrPending.sessionId !== session.id || ocrPending.money !== result.bucks) {
-        ocrPending = { sessionId: session.id, money: result.bucks, count: 1 };
+      if (ocrPending.sessionId !== session.id || ocrPending.currency !== currency || ocrPending.money !== result.bucks) {
+        ocrPending = { sessionId: session.id, currency, money: result.bucks, count: 1 };
         return;
       }
       ocrPending.count++;
       if (ocrPending.count < 2) return;
-      const delta = result.bucks - config.lastMoney, now = Date.now();
+      const delta = result.bucks - account.lastMoney, now = Date.now();
       const active = L.activeSession(A.P());
-      if (!active || active.id !== session.id) return;
+      if (A.P().id !== profile.id || !active || active.id !== session.id) return;
+      let accountedDelta = delta;
       A.act(() => {
-        const current = S().meta.ocr, profile = A.P(), activeSession = L.activeSession(profile);
-        if (!activeSession || activeSession.id !== session.id) return;
-        L.addOCRCheckpoint(profile, activeSession, result.bucks, config.lastMoney, now);
-        current.lastMoney = result.bucks;
-        current.pendingMoney = null;
-        current.pendingCount = 0;
-      }, delta < 0 ? `OCR-Kauf: ${-delta} Bucks` : `OCR: +${delta} Bucks`);
-      ocrPending = { sessionId: session.id, money: null, count: 0 };
+        const currentProfile = A.P(), activeSession = L.activeSession(currentProfile);
+        if (currentProfile.id !== profile.id || !activeSession || activeSession.id !== session.id) return;
+        accountedDelta = L.addOCRCheckpoint(currentProfile, activeSession, result.bucks, account.lastMoney, now, account.lastMoneyTs, currency);
+        currentProfile.ocrAccounts = currentProfile.ocrAccounts || {};
+        currentProfile.ocrAccounts[currency] = { sessionId: session.id, lastMoney: result.bucks, lastMoneyTs: now };
+      });
+      A.toast(accountedDelta < 0 ? `OCR-Kauf: ${L.num(-accountedDelta)} ${currency}` : `OCR: +${L.num(accountedDelta)} ${currency}`, true);
+      ocrPending = { sessionId: session.id, currency, money: null, count: 0 };
     } catch (error) {
-      const message = error.message || 'Live-Bucks-Erkennung fehlgeschlagen.';
-      ocrPending = { sessionId: '', money: null, count: 0 };
-      ui.ocrStatus = message;
+      const message = error.message || 'Live-Währungserkennung fehlgeschlagen.';
+      ocrPending = { sessionId: '', currency: '', money: null, count: 0 };
+      setOCRStatus(message);
       if (lastOCRError !== message) A.toast(esc(message));
       lastOCRError = message;
     } finally {
@@ -325,11 +648,54 @@
     export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S(), null, 1)], { type: 'application/json' })); a.download = `PetTracker-Backup-${L.dateKey(Date.now())}.json`; a.click(); },
     import: () => document.getElementById('importFile').click(),
     reset: () => { if (confirm('Wirklich ALLES löschen und neu anfangen? Mach vorher ein Backup – das kann nicht rückgängig gemacht werden.')) { A.setS(L.migrate(L.blankState(S().meta.lang))); A.save(); render(); Onb.start(); } },
+    restoreBackup: () => restoreBackup(),
     addContainer: () => A.dlgContainer(), boxsel: (d) => { ui.boxSel = d.id; ui.boxN = null; render(); }, addItem: () => A.dlgItem(),
     loadExample: () => A.act(() => { const E = Onb.EXAMPLE, s = S(); for (const b of E.boxes) if (!s.boxes.find((x) => x.id === b.id)) s.boxes.push(JSON.parse(JSON.stringify(b))); for (const pt of E.pets) if (!s.pets.find((x) => x.id === pt.id)) s.pets.push(JSON.parse(JSON.stringify(pt))); if (!A.P().features.event) A.P().features.event = true; }, 'Beispiel geladen 🧪'),
     switchProfile: () => Onb.picker(), tour: () => { document.getElementById('modal') && document.getElementById('modal').remove(); location.hash = 'dashboard'; setTimeout(() => Pip.tour(), 150); },
     openFolder: () => fetch('/api/open-folder', { method: 'POST' }), checkUpdate: () => checkUpdate(true), showUpdate: () => ui.upd && showUpdateModal(ui.upd),
     miniHUD: () => setHUDMode(true).catch(toastError), restoreHUD: () => setHUDMode(false).catch(toastError),
+    eventNew: () => dlgEvent(null),
+    eventEdit: (d) => { const event = eventById(d.id); if (event) dlgEvent(event); },
+    eventSelect: (d) => { ui.eventId = d.id; render(); },
+    eventArchive: (d) => {
+      const event = eventById(d.id);
+      if (event) A.act(() => { event.archived = d.v === '1'; }, event.archived ? I18n.T('Event reaktiviert', 'Event restored') : I18n.T('Event archiviert', 'Event archived'));
+    },
+    eventPetAdd: (d) => { const event = eventById(d.id); if (event) dlgEventPet(event); },
+    eventPetEdit: (d) => { const event = eventById(d.eventId), pet = event && event.pets.find((candidate) => candidate.id === d.id); if (event && pet) dlgEventPet(event, pet); },
+    eventBoxAdd: (d) => { const event = eventById(d.id); if (event) dlgEventBoxEdit(event); },
+    eventBoxEdit: (d) => { const event = eventById(d.eventId), box = eventBoxById(event, d.id); if (event && box) dlgEventBoxEdit(event, box); },
+    eventBuy: (d) => {
+      const event = eventById(d.eventId), pet = event && event.pets.find((candidate) => candidate.id === d.id);
+      if (event && pet) A.dlgPurchase(eventItemId(event, pet), null, { eventId: event.id, currency: event.currency });
+    },
+    eventDrop: (d) => {
+      const event = eventById(d.eventId), pet = event && event.pets.find((candidate) => candidate.id === d.id);
+      if (event && pet) dlgEventDrop(event, pet);
+    },
+    eventBox: (d) => { const event = eventById(d.eventId), box = eventBoxById(event, d.id); if (event && box) dlgEventBox(event, box); },
+    eventMoney: (d) => { const event = eventById(d.id); if (event) A.dlgMoney(event.currency); },
+    eventMinigame: (d) => { const event = eventById(d.id); if (event) dlgEventMinigame(event); },
+    eventUseDelta: (d) => {
+      const event = eventById(d.id), input = document.querySelector('#modal [name="earnings"]');
+      if (event && input) input.value = L.lastCurrencyDelta(A.P(), event.currency);
+    },
+    eventChecklistAdd: (d) => {
+      const event = eventById(d.id);
+      if (!event) return;
+      A.modal({ title: I18n.T('Checklistenpunkt hinzufügen', 'Add checklist item'), body: `<div class="field"><label>${I18n.T('Belohnung / Aufgabe', 'Reward / task')}</label><input type="text" name="label" maxlength="120"></div>`,
+        onOk: (v) => {
+          const label = v.label.trim();
+          if (!label) return false;
+          const next = Object.assign({}, event, { checklist: (event.checklist || []).concat({ id: L.uid(), label }) });
+          try { L.validateEvent(next); } catch (error) { A.toast(esc(error.message)); return false; }
+          A.act(() => { event.checklist = next.checklist; }, I18n.T('Checklistenpunkt gespeichert', 'Checklist item saved'));
+        } });
+    },
+    eventPresets: () => loadEventPresets(),
+    eventApplyPreset: (d) => applyEventPreset(d.id),
+    eventImport: () => document.getElementById('eventImportFile').click(),
+    eventExport: (d) => { const event = eventById(d.id); if (event) exportEvent(event); },
     hudEgg: () => {
       const select = document.getElementById('hudEggSelect'), box = S().boxes.find((item) => item.id === (select && select.value));
       if (!box) { A.toast('Kein Egg zum schnellen Eintragen verfügbar.'); return; }
@@ -340,19 +706,27 @@
     ocrCalibrate: () => calibrateOCR(),
     ocrToggle: (d) => A.act(() => {
       const state = S();
-      state.meta.ocr = Object.assign({ rect: null, enabled: false, sessionId: '', lastMoney: null, pendingMoney: null, pendingCount: 0 }, state.meta.ocr || {});
+      state.meta.ocr = Object.assign({ rect: null, enabled: false, currency: 'bucks', sessionId: '', lastMoney: null, lastMoneyTs: null, pendingMoney: null, pendingCount: 0 }, state.meta.ocr || {});
       const ocr = state.meta.ocr;
       ocr.enabled = d.v === '1';
       ocr.sessionId = '';
       ocr.lastMoney = null;
+      ocr.lastMoneyTs = null;
       ocr.pendingMoney = null;
       ocr.pendingCount = 0;
-    }, d.v === '1' ? 'Live-Bucks-Erkennung aktiviert' : 'Live-Bucks-Erkennung deaktiviert'),
+    }, d.v === '1' ? 'Live-Währungserkennung aktiviert' : 'Live-Währungserkennung deaktiviert'),
     pin: () => dlgPin(),
   };
   document.addEventListener('click', (e) => {
     const nb = e.target.closest('[data-act]'); if (!nb) return;
     const f = ACT[nb.dataset.act]; if (f) { e.preventDefault(); f(nb.dataset, e); }
+  });
+  document.addEventListener('mousedown', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!ui.hud || e.button !== 0 || !target || !target.closest('[data-hud-drag]') || target.closest('button, input, select, textarea, a')) return;
+    fetch('/api/window/drag', { method: 'POST' }).then(async (response) => {
+      if (!response.ok) throw new Error((await response.text()) || 'Mini-HUD konnte nicht verschoben werden.');
+    }).catch(toastError);
   });
   document.addEventListener('input', (e) => {
     const t = e.target;
@@ -362,7 +736,30 @@
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'hpd') { ui.hpd = +t.value; render(); return; }
-    if (t.id === 'importFile') { const f = t.files[0]; if (!f) return; f.text().then((txt) => { try { const o = JSON.parse(txt); if (!o.profiles || !o.pets) throw new Error('kein PetTracker-Backup'); A.act(() => { A.setS(o); }, 'Backup geladen'); } catch (err) { alert('Datei konnte nicht gelesen werden: ' + err.message); } }); return; }
+    if (t.id === 'importFile') { const f = t.files[0]; if (!f) return; f.text().then((txt) => { try { const o = A.validateImport(JSON.parse(txt)); A.act(() => { A.setS(o); }, 'Backup geladen'); } catch (err) { alert('Datei konnte nicht gelesen werden: ' + err.message); } }); return; }
+    if (t.id === 'eventImportFile') {
+      const file = t.files[0];
+      if (file) importEventFile(file);
+      t.value = '';
+      return;
+    }
+    if (t.dataset.eventGoal || t.dataset.eventStock) {
+      const event = eventById(t.dataset.eventGoal || t.dataset.eventStock), petId = t.dataset.eventPet, value = Number(t.value);
+      const valid = Number.isSafeInteger(value) && (t.dataset.eventGoal ? value >= 1 && value <= 100000 : value >= 0);
+      if (!event || !valid || !event.pets.some((pet) => pet.id === petId)) { render(); return; }
+      A.act(() => {
+        const progress = L.eventProgress(A.P(), event.id);
+        if (t.dataset.eventGoal) progress.goals[petId] = value;
+        else progress.stock[petId] = value;
+      });
+      return;
+    }
+    if (t.dataset.eventCheck) {
+      const event = eventById(t.dataset.eventCheck), itemId = t.dataset.id;
+      if (!event || !(event.checklist || []).some((item) => item.id === itemId)) { render(); return; }
+      A.act(() => { L.eventProgress(A.P(), event.id).checklist[itemId] = t.checked; });
+      return;
+    }
     if (t.dataset && t.dataset.bind && !t.closest('#modal')) {
       const v = t.type === 'checkbox' ? t.checked : (t.type === 'number' || t.type === 'range') ? +t.value : t.value, path = t.dataset.bind;
       A.act(() => {
@@ -377,7 +774,7 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); A.doUndo(); }
     if (e.key === 'Escape') ACT.close();
   });
-  window.addEventListener('hashchange', () => { const r = location.hash.replace('#', '') || 'dashboard'; if (PAGES[r]) { A.setRoute(r); render(); } });
+  window.addEventListener('hashchange', () => { const r = location.hash.replace('#', '') || 'dashboard'; if (PAGES[r]) { A.setRoute(r); render(); if (r === 'events' && ui.eventPresets == null && !ui.eventPresetLoading) loadEventPresets(); } });
 
   // ---------- Updates ----------
   const notesHtml = (t) => { const lines = String(t || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); return lines.length ? '<ul data-notr style="margin:6px 0 0 18px;padding:0;line-height:1.6">' + lines.map((x) => `<li>${esc(x.replace(/^[-*#\s]+/, ''))}</li>`).join('') + '</ul>' : ''; };
@@ -425,9 +822,15 @@
   // ---------- Start ----------
   (async () => {
     await A.load(); C.bindTips(); Pip.init();
+    if (A.getRecoveryError()) {
+      render();
+      window.__ready = true;
+      return;
+    }
     const r = location.hash.replace('#', ''); if (PAGES[r]) A.setRoute(r);
     const s0 = S();
     render();
+    if (A.getRoute() === 'events' && ui.eventPresets == null) loadEventPresets();
     setInterval(updateTimers, 1000);
     if (A.getMode() === 'server' && A.info.os === 'windows') setInterval(pollOCR, 3000);
     setInterval(() => { if (!document.getElementById('modal') && !document.getElementById('onb') && !Pip.isTouring()) { A.setNow(); render(); } }, 60000);

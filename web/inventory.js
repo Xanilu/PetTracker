@@ -15,12 +15,20 @@
   const field = (l, i) => `<div class="field"><label>${l}</label>${i}</div>`;
   const VAR = { normal: ['Normal', 'Normal', ''], neon: ['✨ Neon', '✨ Neon', 'var(--good)'], mega: ['🌈 Mega', '🌈 Mega', 'var(--violet)'] };
 
+  document.addEventListener('error', (event) => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-image-fallback')) return;
+    img.hidden = true;
+    if (img.nextElementSibling) img.nextElementSibling.hidden = false;
+  }, true);
+
   function card(x) {
     const v = VAR[x.variant || 'normal'];
-    return `<div class="inv ${x.variant || ''} ${x.cat === 'pet' ? rarityClass(x.rarity) : ''}"><div class="inv-em">${x.image ? `<img src="${esc(imageSrc(x.image))}" alt="${esc(x.name)}" loading="lazy">` : (x.emoji || L.catEmoji(x.cat))}</div><div class="inv-nm">${esc(x.name)}</div>
+    const emoji = x.emoji || (x.cat === 'egg' ? '🥚' : L.catEmoji(x.cat));
+    return `<div class="inv ${x.variant || ''} ${x.cat === 'pet' ? rarityClass(x.rarity) : ''}"><div class="inv-em">${x.image ? `<img data-image-fallback src="${esc(imageSrc(x.image))}" alt="" loading="lazy"><span class="inv-image-fallback" hidden>${esc(emoji)}</span>` : esc(emoji)}</div><div class="inv-nm">${esc(x.name)}</div>
       <div class="inv-sub"><span class="chip">${catName(x.cat)}</span>${x.cat === 'pet' && x.variant !== 'normal' ? `<span class="chip vio">${T(v[0], v[1])}</span>` : ''}${x.cat === 'pet' && x.rarity ? `<span class="chip">${esc(x.rarity)}</span>` : ''}${x.cat === 'pet' && x.age ? `<span class="chip">${esc(x.age)}</span>` : ''}${x.fly ? '<span class="chip">F</span>' : ''}${x.ride ? '<span class="chip">R</span>' : ''}${x.value ? `<span class="chip">${A.K(x.value)}</span>` : ''}</div>
       ${x.note ? `<div class="hint" style="margin-top:6px">${esc(x.note)}</div>` : ''}
-      <div class="inv-qty"><button data-inv="dec" data-id="${x.id}">−</button><b>${x.qty}</b><button data-inv="inc" data-id="${x.id}">+</button><span style="flex:1"></span><button class="btn sm ghost" data-inv="edit" data-id="${x.id}">✏️</button></div></div>`;
+      <div class="inv-qty"><button data-inv="dec" data-id="${esc(x.id)}">−</button><b>${x.qty}</b><button data-inv="inc" data-id="${esc(x.id)}">+</button><span style="flex:1"></span><button class="btn sm ghost" data-inv="edit" data-id="${esc(x.id)}">✏️</button></div></div>`;
   }
   function filtered() {
     const q = ui.invQ.trim().toLowerCase();
@@ -34,7 +42,7 @@
   }
   function fusionCard() {
     const f = L.fusion(P()).filter((x) => x.normal >= 1 || x.neon >= 1);
-    return `<div class="card"><h3>✨ ${T('Neon- & Mega-Helfer', 'Neon & mega helper')}</h3>${f.length ? `<div class="list fus">${f.slice(0, 8).map((x) => `<div class="it"><span class="em">${x.emoji || '🐾'}</span><div class="tx"><b>${esc(x.name)}</b><span>${x.normal}× Normal · ${x.neon}× Neon · ${x.mega}× Mega</span></div>
+    return `<div class="card"><h3>✨ ${T('Neon- & Mega-Helfer', 'Neon & mega helper')}</h3>${f.length ? `<div class="list fus">${f.slice(0, 8).map((x) => `<div class="it"><span class="em">${esc(x.emoji || '🐾')}</span><div class="tx"><b>${esc(x.name)}</b><span>${x.normal}× Normal · ${x.neon}× Neon · ${x.mega}× Mega</span></div>
       ${x.canNeon ? `<button class="btn sm good" data-inv="neon" data-name="${esc(x.name)}">✨ ${T('Neon machen', 'Make neon')}</button>` : `<span class="chip">${T('noch', 'need')} ${x.toNeon || 4} ${T('für Neon', 'for neon')}</span>`}
       ${x.canMega ? `<button class="btn sm good" data-inv="mega" data-name="${esc(x.name)}">🌈 ${T('Mega machen', 'Make mega')}</button>` : x.neon ? `<span class="chip">${T('noch', 'need')} ${x.toMega} ${T('Neon', 'neon')}</span>` : ''}</div>`).join('')}</div>` : `<div class="hint">${T('Sobald du Pets im Inventar hast, siehst du hier, wie weit du von Neon und Mega entfernt bist.', 'Once you have pets in your inventory, you will see how close you are to neon and mega.')}</div>`}
       <div class="hint" style="margin-top:8px">${T('Regel: 4 gleiche, ausgewachsene Pets → 1 Neon · 4 Neons → 1 Mega.', 'Rule: 4 identical fully-grown pets → 1 neon · 4 neons → 1 mega.')}</div></div>`;
@@ -62,7 +70,7 @@
       const pets = catalog.filter((item) => item.kind === 'pet').length, eggs = catalog.filter((item) => item.kind === 'egg').length;
       const all = catalog.map((item, index) => ({ item, index })).filter(({ item }) => (catalogFilter === 'all' || item.kind === catalogFilter) && (!q || item.name.toLocaleLowerCase().includes(q)));
       return `<div class="seg pet-catalog-tabs">${[['all', T('Alle', 'All')], ['pet', `Pets (${pets})`], ['egg', `Eggs (${eggs})`]].map(([key, label]) => `<button type="button" class="${catalogFilter === key ? 'on' : ''}" data-catalog-filter="${key}">${label}</button>`).join('')}</div>
-        <div class="pet-catalog-grid">${all.map(({ item, index }) => `<button type="button" class="pet-catalog-item" data-catalog-item="${index}" title="${esc(item.name)}">${item.image ? `<img src="${esc(imageSrc(item.image))}" alt="" loading="lazy">` : '<span>🐾</span>'}<span>${esc(item.name)}</span></button>`).join('') || `<div class="hint">${T('Keine Treffer.', 'No matches.')}</div>`}</div><div class="hint">${all.length} ${T('Treffer', 'matches')}</div>`;
+        <div class="pet-catalog-grid">${all.map(({ item, index }) => `<button type="button" class="pet-catalog-item" data-catalog-item="${index}" title="${esc(item.name)}">${item.image ? `<img data-image-fallback src="${esc(imageSrc(item.image))}" alt="" loading="lazy"><span class="pet-image-fallback" hidden>${item.kind === 'egg' ? '🥚' : '🐾'}</span>` : `<span class="pet-image-fallback">${item.kind === 'egg' ? '🥚' : '🐾'}</span>`}<span>${esc(item.name)}</span></button>`).join('') || `<div class="hint">${T('Keine Treffer.', 'No matches.')}</div>`}</div><div class="hint">${all.length} ${T('Treffer', 'matches')}</div>`;
     };
     A.modal({
       title: edit ? T('Item bearbeiten', 'Edit item') : '＋ ' + T('Neues Item', 'New item'),
@@ -129,7 +137,7 @@
     const row = (i) => `<div class="two" style="margin-bottom:8px"><input type="text" name="n${i}" placeholder="${T('Pet-Name', 'Pet name')} ${i + 1}" list="invNames"><input type="number" name="q${i}" value="${i === 0 ? 1 : ''}" min="0" placeholder="${T('Anzahl', 'Qty')}"></div>`;
     A.modal({
       title: '🥚 ' + T('Egg ausbrüten', 'Hatch egg'),
-      body: field('Egg', `<select name="egg">${eggs.map((e) => `<option value="${e.id}">${e.emoji || '🥚'} ${esc(e.name)} (${e.qty}×)</option>`).join('')}</select>`) + field(T('Wie viele ausgebrütet?', 'How many hatched?'), `<input type="number" name="cnt" value="1" min="1">`) +
+      body: field('Egg', `<select name="egg">${eggs.map((e) => `<option value="${esc(e.id)}">${esc(e.emoji || '🥚')} ${esc(e.name)} (${e.qty}×)</option>`).join('')}</select>`) + field(T('Wie viele ausgebrütet?', 'How many hatched?'), `<input type="number" name="cnt" value="1" min="1">`) +
         `<div class="field"><label>${T('Was ist geschlüpft?', 'What hatched?')}</label>${[0, 1, 2, 3].map(row).join('')}</div><datalist id="invNames">${[...new Set(P().inventory.filter((i) => i.cat === 'pet').map((i) => i.name))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`,
       onOk: (v) => {
         const egg = P().inventory.find((x) => x.id === v.egg), cnt = Math.max(1, Math.round(+v.cnt || 1));

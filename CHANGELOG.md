@@ -1,10 +1,24 @@
 # Changelog
 
+## v1.4.0
+- Events lassen sich parallel verwalten, archivieren und mit getrennten Währungen, Kontoständen, Zielen und Fortschritten planen.
+- Offizielle Event-Presets werden direkt aus dem Repository synchronisiert; Updates ergänzen neue Inhalte, ohne Käufe, Ziele oder Profilfortschritt zu verlieren.
+- Eigene Events unterstützen validierten JSON-Import und -Export, Checklisten für einmalige Belohnungen und Minigame-Verdienste pro Minute.
+- Der Christmas-2026-Preset enthält Pets, Preise, Seltenheiten, Snow-Globe-Box-Drops und Event-Enddatum.
+- OCR-Kontostände und Deltas werden pro Währung und Profil getrennt; manuelle Käufe werden auch bei nachträglicher Erfassung mit OCR-Abzügen abgeglichen.
+- OCR-/Datendatei-Recovery und Cache-Verarbeitung wurden stabilisiert; Windows-OCR nutzt ein 10-Sekunden-Timeout.
+
+## v1.3.1 — 2026-12-26
+- OCR erkennt gruppierte Zahlen zuverlässig und erfasst manuelle Käufe nicht doppelt.
+- Beschädigte Datendateien werden klar gemeldet und können aus dem letzten gültigen Backup wiederhergestellt werden; Backup-Importe werden validiert und migriert.
+- Windows-OCR, Bildcache und lokale API-Endpunkte sind besser abgesichert; der Bildcache ist auf 150 MB begrenzt.
+- Die Datenablage bleibt auch bei langen Sitzungen verfügbar; Windows beendet sich beim Schließen des WebView-Fensters ohne Ping-Watchdog.
+
 ## v1.3.0 — 2026-12-25
 - Das Inventar bietet dunkle Suchfelder, Filtertabs für alle 834 Pets und 43 Eggs sowie Seltenheit und Wachstums-Alter für Pets; Neon- und Mega-Pets erhalten animierte Highlights.
-- Adopt-Me-Fandom-Bilder werden in der Windows-App über einen streng begrenzten lokalen Cache unter `%APPDATA%\PetTracker\cache` ausgeliefert.
-- Windows-WebView2 kann in ein kompaktes, rahmenloses Always-on-Top-Mini-HUD mit Session-Timer, Bucks/Stunde und Egg-/Kauf-/Session-Aktionen wechseln.
-- Die optionale Windows-OCR liest ausschließlich einen per Ziehen markierten Bildschirmausschnitt und bucht stabile Bucks-Änderungen als Zwischenstände bzw. generische Käufe. Sie greift nicht auf Roblox-Speicher zu; die Vereinbarkeit mit Roblox-Regeln wird nicht garantiert.
+- Adopt-Me-Fandom-Bilder werden über einen validierten, streng begrenzten lokalen Cache ausgeliefert; fehlerhafte Bilder erhalten im Inventar und Katalog ein Emoji-Fallback.
+- Das rahmenlose Always-on-Top-Mini-HUD ist frei verschiebbar, hat einen gut sichtbaren Vergrößern-Button und zeigt Pips Sprechblase innerhalb der Fensterfläche.
+- Die optionale Windows-OCR verarbeitet Bucks- und Gingerbread-Banner mit 3×-Skalierung und hohem Kontrast, zeigt eine Live-Vorschau und bucht stabile Werte als Zwischenstände bzw. generische Käufe. Sie greift nicht auf Roblox-Speicher zu; die Vereinbarkeit mit Roblox-Regeln wird nicht garantiert.
 
 ## v1.2.0
 - Windows startet jetzt in einem eigenständigen Edge-WebView2-Fenster; bei fehlender Runtime erscheint eine Fehlermeldung statt eines externen Browserstarts.

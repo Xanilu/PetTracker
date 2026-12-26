@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -165,5 +168,82 @@ func TestRequireLocalPost(t *testing.T) {
 				t.Fatalf("got status %d, want %d", w.Code, tc.want)
 			}
 		})
+	}
+}
+
+func TestEventPresetsEndpointUsesCacheOffline(t *testing.T) {
+	oldBase := eventPresetBaseURL
+	t.Cleanup(func() { eventPresetBaseURL = oldBase })
+	eventPresetBaseURL = ""
+	t.Setenv("APPDATA", t.TempDir())
+	online := true
+	index := `{"version":1,"presets":[{"id":"winter","name":"Winter","version":2,"file":"winter.json"}]}`
+	preset := `{"id":"winter","name":"Winter","version":2,"currency":"Gingerbread","ends":"2027-01-04","pets":[{"id":"holly-moth","name":"Holly Moth","emoji":"🦋","price":36000,"rarity":"Rare","goal":1}],"checklist":[]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !online {
+			http.Error(w, "offline", http.StatusServiceUnavailable)
+			return
+		}
+		switch r.URL.Path {
+		case "/index.json":
+			_, _ = w.Write([]byte(index))
+		case "/winter.json":
+			_, _ = w.Write([]byte(preset))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	eventPresetBaseURL = server.URL
+
+	for _, path := range []string{"/api/events/presets", "/api/events/presets?id=winter"} {
+		response := httptest.NewRecorder()
+		handleEventPresets(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("online preset request %s: status %d, body %s", path, response.Code, response.Body.String())
+		}
+	}
+	online = false
+	for _, path := range []string{"/api/events/presets", "/api/events/presets?id=winter"} {
+		response := httptest.NewRecorder()
+		handleEventPresets(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("cached preset request %s: status %d, body %s", path, response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestPreserveCorruptDataFile(t *testing.T) {
+	oldDataFile := dataFile
+	dataFile = filepath.Join(t.TempDir(), "PetTracker-Daten.json")
+	t.Cleanup(func() { dataFile = oldDataFile })
+	corrupt := []byte(`{"profiles":[`)
+	if err := os.WriteFile(dataFile, corrupt, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := preserveCorruptDataFile(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dataFile); !os.IsNotExist(err) {
+		t.Fatalf("corrupt source still exists or could not be inspected: %v", err)
+	}
+	got, err := os.ReadFile(dataFile + ".corrupt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(corrupt) {
+		t.Fatalf("preserved corrupt data = %q, want %q", got, corrupt)
+	}
+	if err := os.WriteFile(dataFile, []byte(`{"profiles":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := preserveCorruptDataFile(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dataFile); err != nil {
+		t.Fatalf("valid data file should not be renamed: %v", err)
+	}
+	if _, err := os.Stat(fmt.Sprintf("%s.corrupt", dataFile)); err != nil {
+		t.Fatalf("original corrupt backup was not preserved: %v", err)
 	}
 }

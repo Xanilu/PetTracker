@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -23,15 +24,17 @@ import (
 )
 
 var (
-	desktopMu     sync.RWMutex
-	desktopView   webview.WebView
-	windowMini    nativeMiniState
-	user32        = windows.NewLazySystemDLL("user32.dll")
-	getWindowLong = user32.NewProc("GetWindowLongPtrW")
-	setWindowLong = user32.NewProc("SetWindowLongPtrW")
-	getWindowRect = user32.NewProc("GetWindowRect")
-	setWindowPos  = user32.NewProc("SetWindowPos")
-	setWindowAttr = user32.NewProc("SetLayeredWindowAttributes")
+	desktopMu      sync.RWMutex
+	desktopView    webview.WebView
+	windowMini     nativeMiniState
+	user32         = windows.NewLazySystemDLL("user32.dll")
+	getWindowLong  = user32.NewProc("GetWindowLongPtrW")
+	setWindowLong  = user32.NewProc("SetWindowLongPtrW")
+	getWindowRect  = user32.NewProc("GetWindowRect")
+	setWindowPos   = user32.NewProc("SetWindowPos")
+	setWindowAttr  = user32.NewProc("SetLayeredWindowAttributes")
+	releaseCapture = user32.NewProc("ReleaseCapture")
+	sendMessage    = user32.NewProc("SendMessageW")
 )
 
 type nativeMiniState struct {
@@ -56,6 +59,8 @@ const (
 	swpNoActivate   uintptr = 0x0010
 	swpShowWindow   uintptr = 0x0040
 	swpFrameChanged uintptr = 0x0020
+	wmNCLButtonDown uintptr = 0x00A1
+	htCaption       uintptr = 2
 )
 
 func runDesktopWindow(target string) error {
@@ -104,6 +109,32 @@ func setDesktopHUD(mini bool) error {
 		return err
 	case <-time.After(10 * time.Second):
 		return fmt.Errorf("Zeitüberschreitung beim Umschalten des Desktopfensters")
+	}
+}
+
+func startDesktopWindowDrag() error {
+	desktopMu.RLock()
+	w := desktopView
+	desktopMu.RUnlock()
+	if w == nil {
+		return fmt.Errorf("das PetTracker-Desktopfenster ist nicht verfügbar")
+	}
+	done := make(chan error, 1)
+	w.Dispatch(func() {
+		hwnd := windows.HWND(uintptr(w.Window()))
+		if !windowMini.active || windowMini.hwnd != hwnd {
+			done <- fmt.Errorf("das Mini-HUD ist nicht aktiv")
+			return
+		}
+		releaseCapture.Call()
+		sendMessage.Call(uintptr(hwnd), wmNCLButtonDown, htCaption, 0)
+		done <- nil
+	})
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(30 * time.Second):
+		return fmt.Errorf("Zeitüberschreitung beim Verschieben des Mini-HUDs")
 	}
 }
 
@@ -168,14 +199,14 @@ func applyDesktopHUD(hwnd windows.HWND, mini bool) error {
 			windowMini = nativeMiniState{}
 			return err
 		}
-		ok, _, callErr = setWindowAttr.Call(uintptr(hwnd), 0, 224, lwaAlpha)
+		ok, _, callErr = setWindowAttr.Call(uintptr(hwnd), 0, 255, lwaAlpha)
 		if ok == 0 {
 			_ = setLong(hwnd, gwlStyle, style)
 			_ = setLong(hwnd, gwlExStyle, exStyle)
 			windowMini = nativeMiniState{}
 			return fmt.Errorf("Fenstertransparenz konnte nicht gesetzt werden: %w", callErr)
 		}
-		if err := positionWindow(hwnd, ^uintptr(0), 28, 28, 460, 132, swpFrameChanged|swpShowWindow|swpNoActivate); err != nil {
+		if err := positionWindow(hwnd, ^uintptr(0), 28, 28, 580, 230, swpFrameChanged|swpShowWindow|swpNoActivate); err != nil {
 			_ = setLong(hwnd, gwlStyle, style)
 			_ = setLong(hwnd, gwlExStyle, exStyle)
 			windowMini = nativeMiniState{}
@@ -211,16 +242,29 @@ func positionWindow(hwnd windows.HWND, insertAfter uintptr, x, y, width, height 
 }
 
 func runPowerShell(script string) ([]byte, error) {
+	return runPowerShellContext(context.Background(), script)
+}
+
+func runOCRPowerShell(script string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return runPowerShellContext(ctx, script)
+}
+
+func runPowerShellContext(ctx context.Context, script string) ([]byte, error) {
 	encoded := utf16.Encode([]rune(script))
 	bytes := make([]byte, len(encoded)*2)
 	for i, value := range encoded {
 		binary.LittleEndian.PutUint16(bytes[i*2:], value)
 	}
 	command := base64.StdEncoding.EncodeToString(bytes)
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", command)
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", command)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("PowerShell-OCR-Zeitüberschreitung")
+		}
 		message := strings.TrimSpace(string(output))
 		if message == "" {
 			message = err.Error()
@@ -332,6 +376,10 @@ func readScreenBucks(rect ocrRect) (int64, error) {
 	if err := validateOCRRect(rect); err != nil {
 		return 0, err
 	}
+	if !ocrProcessMu.TryLock() {
+		return 0, errOCRBusy
+	}
+	defer ocrProcessMu.Unlock()
 	script := fmt.Sprintf(`
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 Add-Type -AssemblyName System.Drawing
@@ -352,12 +400,45 @@ $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 if ($null -eq $engine) { throw 'Kein Windows-OCR-Sprachpaket ist installiert.' }
 $bitmap = New-Object System.Drawing.Bitmap(%d, %d)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+$scaledBitmap = New-Object System.Drawing.Bitmap((%d * 3), (%d * 3), [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+$scaledGraphics = [System.Drawing.Graphics]::FromImage($scaledBitmap)
 $memory = New-Object System.IO.MemoryStream
 $stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
 $writer = New-Object Windows.Storage.Streams.DataWriter($stream)
+$attributes = New-Object System.Drawing.Imaging.ImageAttributes
 try {
   $graphics.CopyFromScreen(%d, %d, 0, 0, $bitmap.Size, [System.Drawing.CopyPixelOperation]::SourceCopy)
-  $bitmap.Save($memory, [System.Drawing.Imaging.ImageFormat]::Png)
+  $stepX = [Math]::Max(1, [int][Math]::Floor($bitmap.Width / 20.0))
+  $stepY = [Math]::Max(1, [int][Math]::Floor($bitmap.Height / 20.0))
+  $luminance = 0.0
+  $samples = 0
+  for ($y = 0; $y -lt $bitmap.Height; $y += $stepY) {
+    for ($x = 0; $x -lt $bitmap.Width; $x += $stepX) {
+      $pixel = $bitmap.GetPixel($x, $y)
+      $luminance += 0.299 * $pixel.R + 0.587 * $pixel.G + 0.114 * $pixel.B
+      $samples++
+    }
+  }
+  $darkBanner = ($luminance / [Math]::Max(1, $samples)) -lt 145
+  $contrast = 6.0
+  $threshold = 155.0 / 255.0
+  $polarity = if ($darkBanner) { -1.0 } else { 1.0 }
+  $offset = if ($darkBanner) { 0.5 + $contrast * $threshold } else { 0.5 - $contrast * $threshold }
+  $red = [single](0.299 * $contrast * $polarity)
+  $green = [single](0.587 * $contrast * $polarity)
+  $blue = [single](0.114 * $contrast * $polarity)
+  $matrix = New-Object System.Drawing.Imaging.ColorMatrix
+  $matrix.Matrix00 = $red; $matrix.Matrix01 = $red; $matrix.Matrix02 = $red
+  $matrix.Matrix10 = $green; $matrix.Matrix11 = $green; $matrix.Matrix12 = $green
+  $matrix.Matrix20 = $blue; $matrix.Matrix21 = $blue; $matrix.Matrix22 = $blue
+  $matrix.Matrix33 = 1.0; $matrix.Matrix44 = 1.0
+  $matrix.Matrix40 = [single]$offset; $matrix.Matrix41 = [single]$offset; $matrix.Matrix42 = [single]$offset
+  $attributes.SetColorMatrix($matrix)
+  $scaledGraphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+  $scaledGraphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+  $scaledGraphics.DrawImage($bitmap, [System.Drawing.Rectangle]::new(0, 0, $scaledBitmap.Width, $scaledBitmap.Height),
+    0, 0, $bitmap.Width, $bitmap.Height, [System.Drawing.GraphicsUnit]::Pixel, $attributes)
+  $scaledBitmap.Save($memory, [System.Drawing.Imaging.ImageFormat]::Png)
   $writer.WriteBytes([byte[]]$memory.ToArray())
   $null = AwaitOperation ($writer.StoreAsync()) ([UInt32])
   $null = AwaitOperation ($writer.FlushAsync()) ([Boolean])
@@ -369,13 +450,16 @@ try {
     [Console]::Out.WriteLine($result.Text)
   } finally { $softwareBitmap.Dispose() }
 } finally {
+  $attributes.Dispose()
   $writer.Dispose()
   $stream.Dispose()
   $memory.Dispose()
+  $scaledGraphics.Dispose()
+  $scaledBitmap.Dispose()
   $graphics.Dispose()
   $bitmap.Dispose()
-}`, rect.Width, rect.Height, rect.X, rect.Y)
-	output, err := runPowerShell(script)
+}`, rect.Width, rect.Height, rect.Width, rect.Height, rect.X, rect.Y)
+	output, err := runOCRPowerShell(script)
 	if err != nil {
 		return 0, err
 	}

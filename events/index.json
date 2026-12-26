@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "presets": [
+    {
+      "id": "christmas-2026",
+      "name": "Christmas Event 2026",
+      "version": 1,
+      "file": "christmas-2026.json"
+    }
+  ]
+}

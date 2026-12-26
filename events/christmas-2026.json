@@ -1,0 +1,151 @@
+{
+  "id": "christmas-2026",
+  "name": "Christmas Event 2026",
+  "version": 1,
+  "currency": "Gingerbread",
+  "ends": "2027-01-04",
+  "boxes": [
+    {
+      "id": "snow-globe-box",
+      "name": "Snow Globe Box",
+      "emoji": "🌨️",
+      "price": 15000
+    }
+  ],
+  "pets": [
+    {
+      "id": "clockwork-mouse",
+      "name": "Clockwork Mouse",
+      "emoji": "🐭",
+      "price": 4500,
+      "rarity": "Common",
+      "goal": 1
+    },
+    {
+      "id": "teddy-bear-friend",
+      "name": "Teddy Bear Friend",
+      "emoji": "🧸",
+      "price": 11000,
+      "rarity": "Uncommon",
+      "goal": 1
+    },
+    {
+      "id": "ezo-flying-squirrel",
+      "name": "Ezo Flying Squirrel",
+      "emoji": "🐿️",
+      "price": 70000,
+      "rarity": "Ultra-Rare",
+      "goal": 1
+    },
+    {
+      "id": "pom-pom-lemming",
+      "name": "Pom Pom Lemming",
+      "emoji": "🐹",
+      "price": 14000,
+      "rarity": "Uncommon",
+      "goal": 1
+    },
+    {
+      "id": "snowshoe-hare",
+      "name": "Snowshoe Hare",
+      "emoji": "🐇",
+      "price": 30000,
+      "rarity": "Rare",
+      "goal": 1
+    },
+    {
+      "id": "reindeer-dragon",
+      "name": "Reindeer Dragon",
+      "emoji": "🦌",
+      "price": 150000,
+      "rarity": "Legendary",
+      "goal": 1
+    },
+    {
+      "id": "gingerbread-friend",
+      "name": "Gingerbread Friend",
+      "emoji": "🍪",
+      "price": 32000,
+      "rarity": "Rare",
+      "goal": 1
+    },
+    {
+      "id": "snowy-bear",
+      "name": "Snowy Bear",
+      "emoji": "🐻",
+      "price": 15000,
+      "rarity": "Uncommon",
+      "goal": 1,
+      "source": "box",
+      "boxId": "snow-globe-box",
+      "chance": 0.7
+    },
+    {
+      "id": "snowy-walrus",
+      "name": "Snowy Walrus",
+      "emoji": "🦭",
+      "price": 15000,
+      "rarity": "Ultra-Rare",
+      "goal": 1,
+      "source": "box",
+      "boxId": "snow-globe-box",
+      "chance": 0.24
+    },
+    {
+      "id": "snowy-cookie",
+      "name": "Snowy Cookie",
+      "emoji": "🍪",
+      "price": 15000,
+      "rarity": "Legendary",
+      "goal": 1,
+      "source": "box",
+      "boxId": "snow-globe-box",
+      "chance": 0.05
+    },
+    {
+      "id": "snowy-fox",
+      "name": "Snowy Fox",
+      "emoji": "🦊",
+      "price": 15000,
+      "rarity": "Legendary",
+      "goal": 1,
+      "source": "box",
+      "boxId": "snow-globe-box",
+      "chance": 0.01
+    },
+    {
+      "id": "holly-moth",
+      "name": "Holly Moth",
+      "emoji": "🦋",
+      "price": 36000,
+      "rarity": "Rare",
+      "goal": 1
+    },
+    {
+      "id": "angelic-mistletroll",
+      "name": "Angelic Mistletroll",
+      "emoji": "👼",
+      "price": 75000,
+      "rarity": "Ultra-Rare",
+      "goal": 1
+    },
+    {
+      "id": "santasquatch",
+      "name": "Santasquatch",
+      "emoji": "🎅",
+      "price": 0,
+      "rarity": "Uncommon",
+      "goal": 1
+    }
+  ],
+  "checklist": [
+    {
+      "id": "advent-calendar",
+      "label": "Claim the available Advent Calendar rewards"
+    },
+    {
+      "id": "free-santasquatch",
+      "label": "Claim the free Santasquatch during Admin Abuse"
+    }
+  ]
+}

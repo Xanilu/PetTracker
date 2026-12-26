@@ -1,6 +1,6 @@
 name: Release
 
-# Neue Version veröffentlichen:  git tag v1.3.0 && git push origin v1.3.0
+# Neue Version veröffentlichen:  git tag v1.4.0 && git push origin v1.4.0
 on:
   push:
     tags: ['v*']
@@ -23,6 +23,7 @@ jobs:
         run: |
           node tests/logic.test.js
           go vet ./...
+          GOOS=windows go vet ./...
           go test ./...
       - name: Build
         run: |

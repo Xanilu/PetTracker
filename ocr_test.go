@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"image"
+	"image/png"
+	"testing"
+)
 
 func TestParseBucksOCR(t *testing.T) {
 	tests := []struct {
@@ -11,6 +16,8 @@ func TestParseBucksOCR(t *testing.T) {
 		{name: "comma grouped", text: "Bucks 12,345", want: 12345},
 		{name: "space grouped", text: "B$ 1 234", want: 1234},
 		{name: "period grouped", text: "850", want: 850},
+		{name: "first OCR number block", text: "12,345 3", want: 12345},
+		{name: "longest OCR number block", text: "3 12,345", want: 12345},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -58,5 +65,30 @@ func TestAllowedFandomImage(t *testing.T) {
 		if _, err := allowedFandomImage(rawURL); err == nil {
 			t.Errorf("allowedFandomImage(%q) unexpectedly succeeded", rawURL)
 		}
+	}
+}
+
+func TestValidImagePayload(t *testing.T) {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatalf("encode test PNG: %v", err)
+	}
+	validPNG := append(encoded.Bytes(), make([]byte, 101-encoded.Len())...)
+	if !validImagePayload("image/png", validPNG) {
+		t.Fatal("valid PNG payload was rejected")
+	}
+	for name, payload := range map[string]struct {
+		mediaType string
+		data      []byte
+	}{
+		"short image": {mediaType: "image/png", data: validPNG[:100]},
+		"html body":   {mediaType: "image/png", data: bytes.Repeat([]byte("<html>"), 20)},
+		"wrong type":  {mediaType: "image/jpeg", data: validPNG},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if validImagePayload(payload.mediaType, payload.data) {
+				t.Fatalf("invalid image payload accepted: %s", name)
+			}
+		})
 	}
 }
