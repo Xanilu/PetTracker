@@ -23,8 +23,8 @@ func calibrateOCRRegion() (ocrRect, error) {
 	return ocrRect{}, fmt.Errorf("die lokale OCR ist nur unter Windows verfügbar")
 }
 
-func readScreenBucks(ocrRect) (int64, error) {
-	return 0, fmt.Errorf("die lokale OCR ist nur unter Windows verfügbar")
+func readScreenBucks(ocrRect) (int64, string, error) {
+	return 0, "", fmt.Errorf("die lokale OCR ist nur unter Windows verfügbar")
 }
 
 func showDesktopError(err error) {

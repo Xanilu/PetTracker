@@ -9,6 +9,8 @@ import (
 	"testing"
 )
 
+var _ func(ocrRect) (int64, string, error) = readScreenBucks
+
 func TestParseOCRCapture(t *testing.T) {
 	var encodedPNG bytes.Buffer
 	if err := png.Encode(&encodedPNG, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
