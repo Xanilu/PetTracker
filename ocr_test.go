@@ -2,10 +2,50 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/png"
 	"testing"
 )
+
+func TestParseOCRCapture(t *testing.T) {
+	var encodedPNG bytes.Buffer
+	if err := png.Encode(&encodedPNG, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatalf("encode test PNG: %v", err)
+	}
+	capture := ocrCaptureOutput{
+		Text:    base64.StdEncoding.EncodeToString([]byte("Gingerbread 3,932,404")),
+		Preview: base64.StdEncoding.EncodeToString(encodedPNG.Bytes()),
+	}
+	output, err := json.Marshal(capture)
+	if err != nil {
+		t.Fatalf("encode OCR capture: %v", err)
+	}
+	value, preview, err := parseOCRCapture(output)
+	if err != nil {
+		t.Fatalf("parseOCRCapture() error = %v", err)
+	}
+	if value != 3932404 {
+		t.Fatalf("parseOCRCapture() value = %d, want 3932404", value)
+	}
+	if preview != capture.Preview {
+		t.Fatal("parseOCRCapture() changed the preview image")
+	}
+}
+
+func TestParseOCRCaptureRejectsInvalidPreview(t *testing.T) {
+	output, err := json.Marshal(ocrCaptureOutput{
+		Text:    base64.StdEncoding.EncodeToString([]byte("2,004")),
+		Preview: base64.StdEncoding.EncodeToString([]byte("not a PNG")),
+	})
+	if err != nil {
+		t.Fatalf("encode OCR capture: %v", err)
+	}
+	if _, _, err := parseOCRCapture(output); err == nil {
+		t.Fatal("parseOCRCapture() accepted an invalid preview image")
+	}
+}
 
 func TestParseBucksOCR(t *testing.T) {
 	tests := []struct {

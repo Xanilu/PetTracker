@@ -3,7 +3,7 @@
   'use strict';
   const A = window.__app, L = A.L, C = A.C, esc = C.esc, ui = A.ui;
   const S = () => A.S, M = (n) => A.M(n), K = (n) => A.K(n);
-  const ROUTES = [['dashboard', '📊', 'Übersicht'], ['sessions', '⏱️', 'Sessions'], ['pets', '🐾', 'Pets'], ['boxen', '🎁', 'Boxen'], ['planer', '🎯', 'Planer'], ['stats', '📈', 'Statistik'], ['history', '🗂️', 'Verlauf'], ['settings', '⚙️', 'Einstellungen']];
+  const ROUTES = [['dashboard', '📊', 'Übersicht'], ['sessions', '⏱️', 'Sessions'], ['boxen', '🎁', 'Boxen'], ['planer', '🎯', 'Planer'], ['stats', '📈', 'Statistik'], ['history', '🗂️', 'Verlauf'], ['settings', '⚙️', 'Einstellungen']];
   let lastRoute = null, animate = true;
 
   // ---------- Bausteine ----------
@@ -35,9 +35,9 @@
     if (!pts.length) return '<div class="empty"><div class="e">📈</div>Sobald du eine Session speicherst, siehst du hier deine Geld-Kurve.</div>';
     const series = [{ color: p.color, area: true, glow: true, pts, dots: true }];
     const lastX = pts[pts.length - 1][0], lastY = pts[pts.length - 1][1];
-    const eventEnd = L.eventEndTs(S());
+    const eventEnd = L.eventEndTs(S(), ui.eventId);
     let x1 = Math.max(lastX, now) + L.MS_H;
-    if (ui.fc && plan.rate > 0) {
+    if (ui.fc && plan.rate > 0 && eventEnd != null) {
       const endV = Math.max(0, cur != null ? cur : lastY) + plan.future;
       series.push({ color: '#8b6cff', width: 2.4, dash: '7 6', pts: [[Math.max(lastX, now), cur != null ? cur : lastY], [eventEnd, endV, `Prognose zum Event-Ende\n${M(endV)}\n(${L.num1(plan.rate / 1)} pro Std × ${L.num1(A.hpd(plan.inc))} h/Tag)`]], dots: true, dotR: 5 });
       x1 = eventEnd;
@@ -91,7 +91,9 @@
   // ---------- Dashboard ----------
   function pDashboard() {
     const s = S(), p = A.P(), f = p.features, TT = I18n.T, now = A.getNow(), T = L.totals(s, p), inc0 = L.income(p, now), h = A.hpd(inc0);
-    const plan = L.plan(s, p, now, h, s.settings.bonus), inc = plan.inc, money = T.money, hasGoals = s.pets.length > 0;
+    const activeEvent = L.activeEvent(s, ui.eventId);
+    const eventPlan = activeEvent ? L.eventPlan(activeEvent, p, now, A.hpd(L.income(p, now, activeEvent.currency))) : null;
+    const plan = L.plan(s, p, now, h, s.settings.bonus, ui.eventId), inc = plan.inc, money = T.money, hasGoals = T.rows.length > 0;
     const showMoney = f.sessions || f.event;
     let out = '';
     if (showMoney && money == null) out += `<div class="banner"><span style="font-size:28px">💡</span><div style="flex:1"><b>${esc(p.name)}: Dein Geld ist noch nicht gesetzt.</b><div class="hint">Trag einmal ein, wie viel du gerade hast – dann rechnet die App alles Weitere.</div></div><button class="btn pri" data-act="money">💰 Geld setzen</button></div>`;
@@ -102,12 +104,15 @@
       cards.push(`<div class="card"><h3>🐾 Fortschritt</h3><div class="ring-wrap">${C.ring(T.progress, { c1: p.color, c2: '#8b6cff', sub: `${T.needTotal - T.missTotal}/${T.needTotal}` })}<div class="hint">${T.rows.filter((r) => r.missing === 0).length} von ${T.rows.length} Pets fertig</div></div></div>`);
     }
     if (f.event) {
-      if (s.settings.eventEnd && hasGoals) {
-        const ok = plan.reqHours == null ? null : plan.reqHours <= h ? 'good' : plan.reqHours <= 16 ? 'warn' : 'bad';
-        const evTxt = plan.reqHours == null ? 'Noch zu wenig Daten' : ok === 'good' ? 'Auf Kurs ✓' : ok === 'warn' ? `Etwa ${L.num1(plan.reqHours)} h pro Tag nötig` : 'Komplett nicht machbar – Prioritäten setzen';
-        cards.push(`<div class="card"><h3>🗓️ Event-Ende</h3><div class="kpi"><div class="v">${L.num1(plan.dl)}<small class="mut" style="font-size:14px"> Tage</small></div></div><div style="margin-top:6px"><span class="chip ${ok || ''}">${evTxt}</span></div>
-          <div class="sep"></div><div class="row sb"><span class="mut">Nötig / Tag</span><b>${K(plan.reqPerDay)}</b></div><div class="row sb"><span class="mut">Dein Tempo (${h} h/Tag${s.settings.bonus ? ', +' + s.settings.bonusPct + '%' : ''})</span><b>${K(plan.rate * h)}</b></div></div>`);
-      } else cards.push(`<div class="card"><h3>🗓️ Event-Ende</h3><div class="hint">${TT('Noch kein Event-Datum gesetzt. Mit Datum kann der Planer dir sagen, was du schaffst.', 'No event date set yet. With a date the planner can tell you what you can reach.')}</div><button class="btn sm" style="margin-top:10px" data-act="nav" data-id="settings">${TT('Datum setzen', 'Set date')}</button></div>`);
+      if (activeEvent) {
+        const days = eventPlan.daysLeft == null ? null : Math.ceil(eventPlan.daysLeft);
+        const expired = eventPlan.endTs != null && eventPlan.endTs < now;
+        const eventEndText = eventPlan.endTs == null ? TT('Kein Enddatum gesetzt', 'No end date set') :
+          `${expired ? TT('Abgelaufen', 'Ended') : `${TT('Noch', 'In')} ${days} ${TT('Tage', 'days')}`} · ${TT(expired ? 'Endete am' : 'Endet am', expired ? 'Ended on' : 'Ends on')} ${L.fmtDate(eventPlan.endTs)}`;
+        cards.push(`<button type="button" class="card" data-act="nav" data-id="events" style="cursor:pointer;text-align:left;width:100%"><h3>🗓️ Event-Ende</h3>
+          ${days != null && !expired ? `<div class="kpi"><div class="v">${L.num(days)}<small class="mut" style="font-size:14px"> Tage</small></div></div>` : ''}
+          <div class="hint"><b>${esc(activeEvent.name)}</b><br>${eventEndText}</div></button>`);
+      } else cards.push(`<div class="card"><h3>🗓️ Event-Ende</h3><div class="hint">${TT('Kein aktives Event ausgewählt.', 'No active event selected.')}</div><button class="btn sm" style="margin-top:10px" data-act="nav" data-id="events">${TT('Event auswählen', 'Select event')}</button></div>`);
     }
     if (f.sessions && !f.event) {
       cards.push(kpi('💵 Verdient gesamt', K(inc.gain), `${inc.sessions.length} Sessions · ${inc.activeDays} Tage`));
@@ -119,8 +124,8 @@
       cards.push(kpi('✨ Neon / Mega', `${t.neon} / ${t.mega}`, t.value ? 'Wert ' + K(t.value) : 'aus deinem Inventar'));
     }
     out += `<div class="grid" id="kpiRow" style="grid-template-columns:repeat(auto-fit,minmax(235px,1fr))">${cards.join('')}</div>`;
-    if (showMoney) out += `<div class="grid g21"><div class="card" id="moneyCard"><h3>📈 Geld-Verlauf <span class="sp"></span>${f.event && s.settings.eventEnd ? `<div class="seg"><button class="${ui.fc ? '' : 'on'}" data-act="fc" data-v="0">Verlauf</button><button class="${ui.fc ? 'on' : ''}" data-act="fc" data-v="1">+ Prognose</button></div>` : ''}</h3>${moneyChart(p, plan, T)}
-        <div class="legend"><span><i style="background:${esc(p.color)}"></i>Geld</span><span><i style="background:#ffb33d"></i>Käufe</span>${ui.fc ? '<span><i style="background:#8b6cff"></i>Prognose bis Event-Ende</span>' : ''}</div></div>${liveCard(p)}</div>`;
+    if (showMoney) out += `<div class="grid g21"><div class="card" id="moneyCard"><h3>📈 Geld-Verlauf <span class="sp"></span>${f.event && eventPlan && eventPlan.endTs != null ? `<div class="seg"><button class="${ui.fc ? '' : 'on'}" data-act="fc" data-v="0">Verlauf</button><button class="${ui.fc ? 'on' : ''}" data-act="fc" data-v="1">+ Prognose</button></div>` : ''}</h3>${moneyChart(p, plan, T)}
+        <div class="legend"><span><i style="background:${esc(p.color)}"></i>Geld</span><span><i style="background:#ffb33d"></i>Käufe</span>${ui.fc && eventPlan && eventPlan.endTs != null ? '<span><i style="background:#8b6cff"></i>Prognose bis Event-Ende</span>' : ''}</div></div>${liveCard(p)}</div>`;
     if (f.event && hasGoals) out += `<div class="grid g2"><div class="card"><h3>🛍️ Was kann ich mir jetzt kaufen?</h3>${buyList(T, money)}</div><div class="card"><h3>🥧 Wohin geht das Geld?</h3>${costDonut(T)}</div></div>`;
     if (f.event) out += `<div class="card" id="petsCard" style="margin-bottom:16px"><h3>🐾 Deine Pets (Ziele) <span class="sp"></span><button class="btn sm" data-act="addPet">＋ Pet</button></h3>${hasGoals ? `<div class="pets">${T.rows.map((r) => petCard(r, money)).join('')}</div>` : `<div class="empty"><div class="e">🎯</div>${TT('Noch keine Ziele angelegt. Füge Pets hinzu, die du sammeln willst – oder probier das Beispiel-Event aus.', 'No goals yet. Add the pets you want to collect – or try the example event.')}<div class="row" style="justify-content:center;margin-top:14px"><button class="btn pri" data-act="addPet">＋ ${TT('Pet hinzufügen', 'Add pet')}</button><button class="btn" data-act="loadExample">🧪 ${TT('Beispiel-Event laden', 'Load example event')}</button></div></div>`}</div>`;
     if (f.inventory) {
@@ -150,7 +155,7 @@
 
   // ---------- Sessions ----------
   function pSessions() {
-    const s = S(), p = A.P(), now = A.getNow(), inc = L.income(p, now), plan = L.plan(s, p, now, A.hpd(inc), s.settings.bonus);
+    const s = S(), p = A.P(), now = A.getNow(), inc = L.income(p, now), plan = L.plan(s, p, now, A.hpd(inc), s.settings.bonus, ui.eventId);
     const all = p.sessions.slice().sort((a, b) => b.startTs - a.startTs);
     const stats = all.map((x) => ({ x, st: L.sessionStats(p, x, now) }));
     const best = Math.max(1, ...stats.map((q) => (q.st.gain != null ? q.st.gain : 0)));

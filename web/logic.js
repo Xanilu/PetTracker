@@ -253,7 +253,12 @@
   L.boxesForConfSingle = (k, p, conf) => L.boxesForConf([{ k, p }], conf);
 
   // ---------- Pets & Kosten ----------
-  L.petRows = (S, P) => S.pets.map((pet) => {
+  L.standardPets = (S) => {
+    const eventPetIds = new Set();
+    for (const event of S.events || []) for (const pet of event.pets || []) eventPetIds.add(pet.id);
+    return (S.pets || []).filter((pet) => !eventPetIds.has(pet.id));
+  };
+  L.petRows = (S, P) => L.standardPets(S).map((pet) => {
     const need = L.needOf(S, P, pet), have = L.have(P, pet.id), missing = Math.max(0, need - have);
     const box = pet.source === 'box' ? L.box(S, pet.boxId) : null;
     const unit = pet.source === 'box' ? (box && pet.chance ? box.price / pet.chance : 0) : pet.price || 0;
@@ -289,6 +294,10 @@
 
   // ---------- Event & Planer ----------
   L.event = (S, id) => (S.events || []).find((event) => event.id === id) || null;
+  L.activeEvent = (S, id) => {
+    const events = S.events || [];
+    return events.find((event) => event.id === id && !event.archived) || events.find((event) => !event.archived) || null;
+  };
   L.eventEndTsFromDate = (date) => {
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
     const [y, m, d] = date.split('-').map(Number);
@@ -296,14 +305,17 @@
     if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
     return new Date(y, m - 1, d, 23, 59, 0).getTime();
   };
-  L.eventEndTs = (S) => L.eventEndTsFromDate(S.settings.eventEnd);
-  L.daysLeft = (S, now) => { const e = L.eventEndTs(S); return e == null ? null : Math.max(0, (e - now) / MS_D); };
+  L.eventEndTs = (S, eventId) => {
+    const event = L.activeEvent(S, eventId);
+    return L.eventEndTsFromDate(event && event.ends);
+  };
+  L.daysLeft = (S, now, eventId) => { const e = L.eventEndTs(S, eventId); return e == null ? null : Math.max(0, (e - now) / MS_D); };
 
-  L.plan = (S, P, now, hoursPerDay, bonusOn) => {
+  L.plan = (S, P, now, hoursPerDay, bonusOn, eventId) => {
     const T = L.totals(S, P), inc = L.income(P, now);
     const bonus = bonusOn ? 1 + (S.settings.bonusPct || 25) / 100 : 1;
     const rate = inc.perHour * bonus;
-    const dlRaw = L.daysLeft(S, now), dl = dlRaw == null ? 0 : dlRaw;
+    const dlRaw = L.daysLeft(S, now, eventId), dl = dlRaw == null ? 0 : dlRaw;
     const money = T.money || 0;
     const future = rate * hoursPerDay * dl;
     const budget = money + future;

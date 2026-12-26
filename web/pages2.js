@@ -5,22 +5,6 @@
   const S = () => A.S, M = (n, currency) => A.M(n, currency), K = (n, currency) => A.K(n, currency), kpi = P1.kpi;
   let lastRoute = null, animate = true;
 
-  // ---------- Pets ----------
-  function pPets() {
-    const s = S(), p = A.P(), T = L.totals(s, p);
-    if (!s.pets.length) return `<div class="card"><div class="empty"><div class="e">🐾</div>${I18n.T('Noch keine Pets angelegt. Lege die Pets an, die du sammeln willst – mit Preis oder Drop-Chance.', 'No pets yet. Add the pets you want to collect – with price or drop chance.')}<div class="row" style="justify-content:center;margin-top:14px"><button class="btn pri" data-act="addPet">＋ ${I18n.T('Neues Pet', 'New pet')}</button><button class="btn" data-act="loadExample">🧪 ${I18n.T('Beispiel-Event laden', 'Load example event')}</button></div></div></div>`;
-    return `<div class="card"><h3>🐾 Alle Pets von ${esc(p.name)} <span class="sp"></span><button class="btn pri sm" data-act="addPet">＋ Neues Pet</button></h3>
-      <table><tr><th>Pet</th><th>Woher</th><th class="r">Preis / Chance</th><th class="r">Bestand</th><th class="r">Gekauft</th><th class="r">Bekommen</th><th class="r">Have</th><th class="r">Ziel</th><th class="r">Fehlt</th><th></th></tr>
-      ${T.rows.map((r) => {
-        const pet = r.pet, bought = p.purchases.filter((x) => x.item === pet.id).reduce((a, x) => a + x.qty, 0), got = p.drops.filter((x) => x.petId === pet.id).reduce((a, x) => a + x.qty, 0);
-        return `<tr><td class="nowrap"><span style="font-size:20px">${esc(pet.emoji)}</span> <b>${esc(pet.name)}</b></td><td>${pet.source === 'box' ? `<span class="chip" style="color:${esc(A.petColor(pet))}">🎁 ${esc(pet.rarity || 'Box')}</span>` : '<span class="chip">🛒 Shop</span>'}</td>
-          <td class="r">${pet.source === 'box' ? Math.round(pet.chance * 1000) / 10 + ' %' : M(pet.price)}</td><td class="r">${p.stock[pet.id] || 0}</td><td class="r">${bought || '–'}</td><td class="r">${got || '–'}</td>
-          <td class="r"><b>${r.have}</b></td><td class="r">${r.need}</td><td class="r ${r.missing ? 'warn' : 'pos'}"><b>${r.missing || '✓'}</b></td>
-          <td class="r nowrap"><button class="btn sm" data-act="stock" data-id="${esc(pet.id)}">Bestand</button> <button class="btn sm ghost" data-act="editPet" data-id="${esc(pet.id)}">✏️</button></td></tr>`;
-      }).join('')}</table>
-      <div class="hint" style="margin-top:12px">Have = Bestand + Käufe + Bekommen. Käufe und Drops trägst du über die Buttons oben ein – die Zahlen hier ändern sich von selbst.</div></div>`;
-  }
-
   // ---------- Boxen ----------
   function boxCurve(g) {
     const max = Math.ceil(g.conf * 1.3 / 10) * 10, pts = [];
@@ -56,13 +40,14 @@
   // ---------- Planer ----------
   function pPlaner() {
     const s = S(), p = A.P(), now = A.getNow(), inc = L.income(p, now), h = A.hpd(inc);
-    const plan = L.plan(s, p, now, h, s.settings.bonus), T = plan.T;
+    const plan = L.plan(s, p, now, h, s.settings.bonus, ui.eventId), T = plan.T;
     if (!inc.sessions.length) return `<div class="card"><div class="empty"><div class="e">🎯</div>Für den Planer brauche ich mindestens eine abgeschlossene Session, um dein Tempo zu kennen.</div></div>`;
-    const rows = [2, 4, 6, 8, 10, 12, 16].map((hh) => L.plan(s, p, now, hh, s.settings.bonus));
-    const money = plan.money, eventEnd = L.eventEndTs(s);
+    const rows = [2, 4, 6, 8, 10, 12, 16].map((hh) => L.plan(s, p, now, hh, s.settings.bonus, ui.eventId));
+    const money = plan.money, eventEnd = L.eventEndTs(s, ui.eventId);
     const hl = []; if (T.shopCost > 0) hl.push({ y: T.shopCost, color: '#38e3a0', label: 'Alle Shop-Pets' }); if (T.remaining > 0) hl.push({ y: T.remaining, color: '#ff5d7a', label: 'Alles (Ø)' });
-    const chart = C.line({ h: 270, x0: now, x1: eventEnd, y0: 0, yFmt: (v) => L.compact(v), hlines: hl,
-      series: [{ color: '#8b6cff', area: true, glow: true, pts: [[now, money, `Jetzt\n${M(money)}`], [eventEnd, plan.budget, `Event-Ende\n${M(plan.budget)}`]], dots: true, dotR: 5 }] });
+    const chart = eventEnd == null ? `<div class="empty">${I18n.T('Wähle ein aktives Event mit Enddatum, um die Prognose zu sehen.', 'Select an active event with an end date to see the projection.')}</div>` :
+      C.line({ h: 270, x0: now, x1: eventEnd, y0: 0, yFmt: (v) => L.compact(v), hlines: hl,
+        series: [{ color: '#8b6cff', area: true, glow: true, pts: [[now, money, `Jetzt\n${M(money)}`], [eventEnd, plan.budget, `Event-Ende\n${M(plan.budget)}`]], dots: true, dotR: 5 }] });
     const bx = plan.boxes[0];
     return `<div class="grid g3">
         <div class="card"><h3>⏰ Spielzeit pro Tag <span class="sp"></span><b style="font-size:20px;color:var(--text)" id="hpdv">${h} h</b></h3><input type="range" id="hpd" min="1" max="18" step="0.5" value="${h}"><div class="hint" style="margin-top:6px">Dein Schnitt bisher: ${L.num1(inc.hoursPerActiveDay)} h pro aktivem Tag · ${K(inc.perHour)} pro Stunde</div></div>
@@ -309,7 +294,7 @@
     const petRows = rows.map((row) => {
       const pet = row.pet, box = pet.source === 'box' ? eventBoxById(event, pet.boxId) : null;
       const priceText = box ? `${Math.round(pet.chance * 1000) / 10}% · ${esc(box.name)} · ${M(box.price, event.currency)}` : pet.price === 0 ? TT('Kostenlos', 'Free') : M(pet.price, event.currency);
-      return `<tr><td><span class="em">${esc(pet.emoji || '🐾')}</span> <b>${esc(pet.name)}</b><div class="mut">${esc(pet.rarity || '')}</div></td><td>${priceText}</td>
+      return `<tr><td class="event-pet-name"><span class="em">${esc(pet.emoji || '🐾')}</span> <b>${esc(pet.name)}</b><div class="mut">${esc(pet.rarity || '')}</div></td><td>${priceText}</td>
         <td class="r"><input class="event-number" type="number" min="1" max="100000" step="1" value="${row.need}" data-event-goal="${esc(event.id)}" data-event-pet="${esc(pet.id)}" aria-label="${TT('Ziel', 'Goal')} ${esc(pet.name)}"></td>
         <td class="r"><input class="event-number" type="number" min="0" step="1" value="${progress.stock[pet.id] || 0}" data-event-stock="${esc(event.id)}" data-event-pet="${esc(pet.id)}" aria-label="${TT('Bestand', 'Stock')} ${esc(pet.name)}"></td>
         <td class="r"><b>${row.have}/${row.need}</b></td><td class="r">${row.missing || '✓'}</td>
@@ -321,16 +306,16 @@
     const miniStats = L.minigameStats(profile, event.id);
     const boxCards = (plan.groups || []).map((group) => `<div class="it"><span class="em">${esc(group.box.emoji || '🎁')}</span><div class="tx"><b>${esc(group.box.name)}</b><span>${TT('Erwartet', 'Expected')}: ${L.num(group.expected)} · ${M(group.cost, event.currency)}</span></div><button class="btn sm ghost" data-act="eventBoxEdit" data-event-id="${esc(event.id)}" data-id="${esc(group.box.id)}">✏️</button><button class="btn sm" data-act="eventBox" data-event-id="${esc(event.id)}" data-id="${esc(group.box.id)}">${TT('Öffnen / loggen', 'Open / log')}</button></div>`).join('');
     return `${presetList}
-      <div class="card"><div class="row sb wrap"><div><h2 style="margin:0">${esc(event.name)}${event.archived ? ` <span class="chip">${TT('Archiviert', 'Archived')}</span>` : ''}</h2>
+      <div class="card event-header"><div class="event-header-top"><div class="event-heading"><h2>${esc(event.name)}${event.archived ? ` <span class="chip">${TT('Archiviert', 'Archived')}</span>` : ''}</h2>
         <div class="hint">${esc(event.currency)} · ${event.ends ? `${TT('Endet am', 'Ends')} ${esc(event.ends)}` : TT('Ohne Enddatum', 'No end date')}${event.presetId ? ` · v${event.version || 1}` : ''}</div></div>
-        <div class="row wrap"><button class="btn" data-act="eventEdit" data-id="${esc(event.id)}">✏️</button><button class="btn" data-act="eventExport" data-id="${esc(event.id)}">${TT('Exportieren', 'Export')}</button>
+        <div class="event-actions"><button class="btn" data-act="eventEdit" data-id="${esc(event.id)}">✏️</button><button class="btn" data-act="eventExport" data-id="${esc(event.id)}">${TT('Exportieren', 'Export')}</button>
           <button class="btn ${event.archived ? 'good' : 'ghost'}" data-act="eventArchive" data-id="${esc(event.id)}" data-v="${event.archived ? '0' : '1'}">${event.archived ? TT('Reaktivieren', 'Restore') : TT('Ins Archiv', 'Archive')}</button></div></div>
-        <div class="row wrap" style="margin-top:12px"><div class="chip vio">${TT('Kontostand', 'Balance')}: ${plan.money == null ? '–' : M(plan.money, event.currency)}</div><button class="btn sm" data-act="eventMoney" data-id="${esc(event.id)}">💰 ${TT('Kontostand setzen', 'Set balance')}</button>
+        <div class="event-header-stats"><div class="chip vio">${TT('Kontostand', 'Balance')}: ${plan.money == null ? '–' : M(plan.money, event.currency)}</div><button class="btn sm" data-act="eventMoney" data-id="${esc(event.id)}">💰 ${TT('Kontostand setzen', 'Set balance')}</button>
           <span class="chip">${TT('Ø pro Stunde', 'Avg per hour')}: ${M(plan.rate, event.currency)}</span><span class="chip">${TT('Pet-Ziele', 'Pet goals')}: ${totalHave}/${totalNeed}</span></div>
         ${event.ends && days != null ? `<div class="banner" style="margin-top:12px"><span style="font-size:24px">${expired || days <= 3 ? '⚠️' : '🗓️'}</span><div><b>${expired ? TT('Event abgelaufen', 'Event ended') : `${TT('Noch', 'Time left')}: ${days} ${TT('Tage', 'days')}`}</b><div class="hint">${expiryTip || `${TT('Offene Event-Kosten', 'Remaining event cost')}: ${M(plan.remaining, event.currency)} · ${TT('Prognose zum Ende', 'Projected at end')}: ${M(plan.budget, event.currency)}`}</div></div></div>` : ''}
       </div>
-      <div class="grid g2"><div class="card"><h3>🐾 ${TT('Ziele und Fortschritt', 'Goals and progress')} <span class="sp"></span><button class="btn sm" data-act="eventPetAdd" data-id="${esc(event.id)}">＋ ${TT('Pet', 'Pet')}</button></h3>
-        ${rows.length ? `<table><tr><th>${TT('Pet', 'Pet')}</th><th>${TT('Preis / Quelle', 'Price / source')}</th><th class="r">${TT('Ziel', 'Goal')}</th><th class="r">${TT('Bestand', 'Stock')}</th><th class="r">${TT('Hast du', 'Have')}</th><th class="r">${TT('Fehlt', 'Missing')}</th><th></th></tr>${petRows}</table>` : `<div class="empty">${TT('Noch keine Pets. Füge ein Ziel hinzu oder importiere ein Event-Preset.', 'No pets yet. Add a goal or import an event preset.')}</div>`}</div>
+      <div class="grid g2 event-overview-grid"><div class="card"><h3>🐾 ${TT('Ziele und Fortschritt', 'Goals and progress')} <span class="sp"></span><button class="btn sm" data-act="eventPetAdd" data-id="${esc(event.id)}">＋ ${TT('Pet', 'Pet')}</button></h3>
+        ${rows.length ? `<div class="event-pets-scroll"><table class="event-pets-table"><tr><th>${TT('Pet', 'Pet')}</th><th>${TT('Preis / Quelle', 'Price / source')}</th><th class="r">${TT('Ziel', 'Goal')}</th><th class="r">${TT('Bestand', 'Stock')}</th><th class="r">${TT('Hast du', 'Have')}</th><th class="r">${TT('Fehlt', 'Missing')}</th><th></th></tr>${petRows}</table></div>` : `<div class="empty">${TT('Noch keine Pets. Füge ein Ziel hinzu oder importiere ein Event-Preset.', 'No pets yet. Add a goal or import an event preset.')}</div>`}</div>
         <div class="card"><h3>📈 ${TT('Event-Planung', 'Event planning')} <span class="sp"></span><button class="btn sm" data-act="eventBoxAdd" data-id="${esc(event.id)}">＋ ${TT('Box', 'Box')}</button></h3><div class="row sb"><span>${TT('Verbleibende Kosten', 'Remaining cost')}</span><b>${M(plan.remaining, event.currency)}</b></div>
           <div class="row sb"><span>${TT('Kontostand', 'Balance')}</span><b>${plan.money == null ? '–' : M(plan.money, event.currency)}</b></div>
           <div class="row sb"><span>${TT('Bis Event-Ende prognostiziert', 'Projected by event end')}</span><b>${M(plan.budget, event.currency)}</b></div>
@@ -349,7 +334,7 @@
 
   // ---------- Statistik ----------
   function pStats() {
-    const s = S(), p = A.P(), now = A.getNow(), inc = L.income(p, now), plan = L.plan(s, p, now, A.hpd(inc), s.settings.bonus);
+    const s = S(), p = A.P(), now = A.getNow(), inc = L.income(p, now), plan = L.plan(s, p, now, A.hpd(inc), s.settings.bonus, ui.eventId);
     if (!inc.sessions.length) return '<div class="card"><div class="empty"><div class="e">📈</div>Noch keine Daten – speichere deine erste Session.</div></div>';
     const spentTotal = p.purchases.reduce((a, x) => a + x.qty * x.unitPrice, 0);
     const best = inc.sessions.filter((x) => x.st.perHour != null).sort((a, b) => b.st.perHour - a.st.perHour)[0], bestG = inc.sessions.slice().sort((a, b) => b.st.gain - a.st.gain)[0];
@@ -397,13 +382,14 @@
       <div class="field ocr-currency"><label>${TT('Abgelesene Währung', 'Currency to read')}</label><select data-bind="meta.ocr.currency">${ocrCurrencies.map((currency) => `<option value="${esc(currency)}" ${ocrCurrency === currency ? 'selected' : ''}>${esc(currency)}</option>`).join('')}</select></div>
       <div class="row wrap" style="margin-top:10px"><button class="btn" data-act="ocrCalibrate">▣ ${TT('Bucks-/Gingerbread-Bereich durch Ziehen festlegen', 'Select Bucks/Gingerbread area by dragging')}</button>
       ${ocr.rect ? `<span class="chip">${ocr.rect.width} × ${ocr.rect.height} px</span><button class="btn ${ocr.enabled ? 'bad' : 'good'}" data-act="ocrToggle" data-v="${ocr.enabled ? '0' : '1'}">${ocr.enabled ? TT('OCR deaktivieren', 'Disable OCR') : TT('OCR aktivieren', 'Enable OCR')}</button>` : `<span class="chip">${TT('Noch kein Bereich festgelegt', 'No area selected yet')}</span>`}</div>
-      <div class="ocr-preview" role="status" aria-live="polite"><span>${TT('Live-Vorschau', 'Live preview')}</span><b data-ocr-preview>${esc(ui.ocrStatus || (ocr.rect ? TT('Zahl wird gelesen …', 'Reading number …') : TT('Noch kein Bereich gewählt.', 'No area selected.')))}</b></div></div>` : '';
+      <div class="ocr-preview" role="status" aria-live="polite"><span>${TT('Live-Vorschau', 'Live preview')}</span><div class="ocr-preview-content">
+        <b data-ocr-preview>${esc(ui.ocrStatus || (ocr.rect ? TT('Zahl wird gelesen …', 'Reading number …') : TT('Noch kein Bereich gewählt.', 'No area selected.')))}</b>
+        <img class="ocr-preview-image" data-ocr-preview-image alt="${TT('Aufgenommener Bildausschnitt', 'Captured screenshot crop')}" ${ui.ocrPreviewImage ? `src="data:image/png;base64,${ui.ocrPreviewImage}"` : 'hidden'}></div></div></div>` : '';
     const u = ui.upd, uTxt = !u ? '' : u.error ? `<span class="neg">${esc(u.error)}</span>` : u.available ? `<span class="chip good">🚀 v${esc(u.latest)} ${TT('verfügbar', 'available')}</span> <button class="btn pri sm" data-act="showUpdate">${TT('Details & aktualisieren', 'Details & update')}</button>` : `<span class="pos">✓ ${TT('Du hast die neueste Version', 'You have the latest version')}</span>`;
     return `<div class="grid g2"><div class="card"><h3>⚙️ Allgemein</h3>
         <div class="two"><div class="field"><label>Sprache / Language</label><select ${b('meta.lang')}><option value="de" ${m.lang === 'de' ? 'selected' : ''}>🇩🇪 Deutsch</option><option value="en" ${m.lang === 'en' ? 'selected' : ''}>🇬🇧 English</option></select></div>
           <div class="field"><label>Design</label><select ${b('settings.theme')}><option value="dark" ${st.theme === 'dark' ? 'selected' : ''}>Dunkel</option><option value="light" ${st.theme === 'light' ? 'selected' : ''}>Hell</option></select></div></div>
         <div class="two"><div class="field"><label>Ziel pro Pet (Standard)</label><input type="number" ${b('settings.target')} value="${st.target}" min="1"></div><div class="field"><label>Währung</label><input type="text" ${b('settings.currency')} value="${esc(st.currency)}" maxlength="3"></div></div>
-        <div class="field"><label>Event-Ende (leer = kein Event)</label><input type="date" ${b('settings.eventEnd')} value="${st.eventEnd || ''}"></div>
         <div class="field"><label>Sicherheit bei Eggs/Boxen: ${Math.round(st.confidence * 100)}%</label><input type="range" ${b('settings.confidence')} min="0.5" max="0.99" step="0.01" value="${st.confidence}"><div class="hint">„${Math.round(st.confidence * 100)}% sicher“ heißt: in ${Math.round(st.confidence * 10)} von 10 Fällen reichen so viele.</div></div>
         <div class="field"><label>Event-Bonus (%)</label><input type="number" ${b('settings.bonusPct')} value="${st.bonusPct}" min="0"></div></div>
       <div class="card"><h3>👤 Profil: ${esc(p.name)}</h3><div class="two"><div class="field"><label>Name</label><input type="text" ${b('@name')} value="${esc(p.name)}"></div><div class="field"><label>Avatar (Emoji)</label><input type="text" ${b('@avatar')} value="${esc(p.avatar)}" maxlength="4"></div></div>
@@ -423,9 +409,9 @@
   }
 
   // ---------- Shell ----------
-  const TITLES = { dashboard: 'Übersicht', sessions: 'Sessions', pets: 'Pets', inventar: 'Inventar', boxen: 'Eggs & Boxen', planer: 'Planer', events: 'Events', stats: 'Statistik', history: 'Verlauf', settings: 'Einstellungen' };
-  const NAV = [['dashboard', '📊', 'Übersicht', () => true], ['sessions', '⏱️', 'Sessions', (f) => f.sessions], ['pets', '🐾', 'Pets', (f) => f.event], ['inventar', '🎒', 'Inventar', (f) => f.inventory], ['boxen', '🎁', 'Eggs & Boxen', (f) => f.event], ['planer', '🎯', 'Planer', (f) => f.event], ['events', '🎉', 'Events', (f) => f.event], ['stats', '📈', 'Statistik', (f) => f.sessions], ['history', '🗂️', 'Verlauf', () => true], ['settings', '⚙️', 'Einstellungen', () => true]];
-  const PAGES = { dashboard: P1.pDashboard, sessions: P1.pSessions, pets: pPets, inventar: window.PagesInv.pInventar, boxen: pBoxen, planer: pPlaner, events: pEvents, stats: pStats, history: pHistory, settings: pSettings };
+  const TITLES = { dashboard: 'Übersicht', sessions: 'Sessions', inventar: 'Inventar', boxen: 'Eggs & Boxen', planer: 'Planer', events: 'Events', stats: 'Statistik', history: 'Verlauf', settings: 'Einstellungen' };
+  const NAV = [['dashboard', '📊', 'Übersicht', () => true], ['sessions', '⏱️', 'Sessions', (f) => f.sessions], ['inventar', '🎒', 'Inventar', (f) => f.inventory], ['boxen', '🎁', 'Eggs & Boxen', (f) => f.event], ['planer', '🎯', 'Planer', (f) => f.event], ['events', '🎉', 'Events', (f) => f.event], ['stats', '📈', 'Statistik', (f) => f.sessions], ['history', '🗂️', 'Verlauf', () => true], ['settings', '⚙️', 'Einstellungen', () => true]];
+  const PAGES = { dashboard: P1.pDashboard, sessions: P1.pSessions, inventar: window.PagesInv.pInventar, boxen: pBoxen, planer: pPlaner, events: pEvents, stats: pStats, history: pHistory, settings: pSettings };
   const allowed = (r, f) => { const n = NAV.find((x) => x[0] === r); return !!n && n[3](f); };
   function miniHUD() {
     const p = A.P(), s = S(), active = L.activeSession(p), eggs = s.boxes.filter((box) => box.kind === 'egg');
@@ -441,13 +427,14 @@
 
   function shell(body) {
     if (ui.hud) return miniHUD();
-    const s = S(), route = A.getRoute(), p = A.P(), f = p.features, dl = L.daysLeft(s, A.getNow()), TT = I18n.T;
+    const s = S(), route = A.getRoute(), p = A.P(), f = p.features, dl = L.daysLeft(s, A.getNow(), ui.eventId), TT = I18n.T;
+    const activeEvent = L.activeEvent(s, ui.eventId);
     const hudButton = A.getMode() === 'server' && A.info.os === 'windows' ? '<button class="btn sm" data-act="miniHUD">▣ Mini HUD</button>' : '';
     const upd = ui.upd && ui.upd.available && s.meta.skipVersion !== ui.upd.latest ? `<div class="upd-banner">🚀 ${TT('Update verfügbar', 'Update available')}: <b>v${esc(ui.upd.latest)}</b><button class="btn sm pri" data-act="showUpdate">${TT('Ansehen', 'View')}</button></div>` : '';
     return `<div class="app"><aside class="side"><div class="logo"><div class="mark">🐾</div><div>PetTracker<small>${TT('Dein Spiel-Tracker', 'Your game tracker')}</small></div></div>
       <div class="who">${s.profiles.map((q) => `<button class="${q.id === p.id ? 'on' : ''}" data-act="profile" data-id="${esc(q.id)}" title="${esc(q.name)}"><i style="background:${esc(q.color)}"></i>${esc(q.avatar)} ${esc(q.name)}</button>`).join('')}</div>
       <nav class="nav">${NAV.filter((n) => n[3](f)).map(([k, ic, t]) => `<a class="${route === k ? 'on' : ''}" data-act="nav" data-id="${k}"><span class="ic">${ic}</span>${t}</a>`).join('')}</nav><div class="spacer"></div>
-      <div class="foot">${f.event && s.settings.eventEnd ? `🗓️ Event noch <b>${L.num1(dl)}</b> Tage<br>` : ''}<a class="link" data-act="switchProfile">🔄 ${TT('Profil wechseln', 'Switch profile')}</a><br><span id="saved">✓ gespeichert</span> · ${A.info.version === 'dev' ? 'dev' : 'v' + esc(A.info.version)}</div></aside>
+      <div class="foot">${f.event && activeEvent && dl != null ? `🗓️ Event noch <b>${L.num1(dl)}</b> Tage<br>` : ''}<a class="link" data-act="switchProfile">🔄 ${TT('Profil wechseln', 'Switch profile')}</a><br><span id="saved">✓ gespeichert</span> · ${A.info.version === 'dev' ? 'dev' : 'v' + esc(A.info.version)}</div></aside>
       <main class="main">${upd}<div class="top"><h1>${TITLES[route]}<small>${esc(p.name)}</small></h1>
         <button class="btn sm ghost" data-act="undo" title="Strg+Z" ${A.undoLen() ? '' : 'disabled'}>↶ Rückgängig</button>
         ${f.event || f.sessions ? '<button class="btn" data-act="buy">🛒 Kauf</button>' : ''}${f.event ? '<button class="btn" data-act="boxopen">🎁 Egg/Box</button>' : ''}${f.inventory && !f.event && !f.sessions ? '<button class="btn pri" id="topAdd" data-act="addItem">＋ Item</button>' : ''}${f.sessions || f.event ? '<button class="btn pri" data-act="money">💰 Geld</button>' : ''}${hudButton}</div>
@@ -534,10 +521,24 @@
   async function restoreForHUDAction(action) {
     try { await setHUDMode(false); action(); } catch (error) { toastError(error); }
   }
-  const setOCRStatus = (status) => {
+  const setOCRStatus = (status, previewImage) => {
     ui.ocrStatus = status;
+    ui.ocrPreviewImage = previewImage || '';
     const preview = document.querySelector('[data-ocr-preview]');
     if (preview) preview.textContent = status;
+    const image = document.querySelector('[data-ocr-preview-image]');
+    if (image) {
+      image.hidden = !ui.ocrPreviewImage;
+      if (ui.ocrPreviewImage) image.src = `data:image/png;base64,${ui.ocrPreviewImage}`;
+      else image.removeAttribute('src');
+    }
+  };
+  const ocrPreviewImage = (result) => {
+    const image = result && result.preview;
+    if (typeof image !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(image) || !image) {
+      throw new Error('OCR lieferte kein gültiges Vorschaubild.');
+    }
+    return image;
   };
   async function calibrateOCR() {
     try {
@@ -582,12 +583,12 @@
       if (previewOnly) {
         if (!Number.isSafeInteger(result.value) || result.value < 0) throw new Error('OCR lieferte keinen gültigen Zahlenwert.');
         lastOCRError = '';
-        setOCRStatus(`${I18n.T('Erkannt', 'Recognized')}: ${L.num(result.value)} ${currency}`);
+        setOCRStatus(`${I18n.T('Erkannt', 'Recognized')}: ${L.num(result.value)} ${currency}`, ocrPreviewImage(result));
         return;
       }
       if (!Number.isSafeInteger(result.bucks) || result.bucks < 0) throw new Error(`OCR lieferte keinen gültigen ${currency}-Kontostand.`);
       lastOCRError = '';
-      setOCRStatus(`OCR aktiv · ${L.num(result.bucks)} ${currency} erkannt`);
+      setOCRStatus(`OCR aktiv · ${L.num(result.bucks)} ${currency} erkannt`, ocrPreviewImage(result));
       if (account.sessionId !== session.id || account.lastMoney == null) {
         const currentProfile = A.P(), currentSession = L.activeSession(currentProfile);
         if (currentProfile.id !== profile.id || !currentSession || currentSession.id !== session.id) return;
@@ -774,7 +775,12 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); A.doUndo(); }
     if (e.key === 'Escape') ACT.close();
   });
-  window.addEventListener('hashchange', () => { const r = location.hash.replace('#', '') || 'dashboard'; if (PAGES[r]) { A.setRoute(r); render(); if (r === 'events' && ui.eventPresets == null && !ui.eventPresetLoading) loadEventPresets(); } });
+  window.addEventListener('hashchange', () => {
+    const r = location.hash.replace('#', '') || 'dashboard';
+    if (!PAGES[r]) { A.setRoute('dashboard'); history.replaceState(null, '', '#dashboard'); render(); return; }
+    A.setRoute(r); render();
+    if (r === 'events' && ui.eventPresets == null && !ui.eventPresetLoading) loadEventPresets();
+  });
 
   // ---------- Updates ----------
   const notesHtml = (t) => { const lines = String(t || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); return lines.length ? '<ul data-notr style="margin:6px 0 0 18px;padding:0;line-height:1.6">' + lines.map((x) => `<li>${esc(x.replace(/^[-*#\s]+/, ''))}</li>`).join('') + '</ul>' : ''; };
@@ -827,7 +833,9 @@
       window.__ready = true;
       return;
     }
-    const r = location.hash.replace('#', ''); if (PAGES[r]) A.setRoute(r);
+    const r = location.hash.replace('#', '');
+    if (PAGES[r]) A.setRoute(r);
+    else if (location.hash) history.replaceState(null, '', '#dashboard');
     const s0 = S();
     render();
     if (A.getRoute() === 'events' && ui.eventPresets == null) loadEventPresets();

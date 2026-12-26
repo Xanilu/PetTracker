@@ -35,6 +35,9 @@ var (
 	setWindowAttr  = user32.NewProc("SetLayeredWindowAttributes")
 	releaseCapture = user32.NewProc("ReleaseCapture")
 	sendMessage    = user32.NewProc("SendMessageW")
+	setProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
+	getThreadDpiAwarenessContext  = user32.NewProc("GetThreadDpiAwarenessContext")
+	areDpiAwarenessContextsEqual  = user32.NewProc("AreDpiAwarenessContextsEqual")
 )
 
 type nativeMiniState struct {
@@ -61,9 +64,60 @@ const (
 	swpFrameChanged uintptr = 0x0020
 	wmNCLButtonDown uintptr = 0x00A1
 	htCaption       uintptr = 2
+	dpiAwarenessContextPerMonitorAwareV2 uintptr = ^uintptr(3)
 )
 
+const powershellPerMonitorDPIAwareness = `
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class PetTrackerDpiAwareness {
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetThreadDpiAwarenessContext();
+  [DllImport("user32.dll")]
+  public static extern bool AreDpiAwarenessContextsEqual(IntPtr first, IntPtr second);
+}
+'@
+$dpiContext = [IntPtr](-4)
+if (-not [PetTrackerDpiAwareness]::SetProcessDpiAwarenessContext($dpiContext) -and
+    -not [PetTrackerDpiAwareness]::AreDpiAwarenessContextsEqual([PetTrackerDpiAwareness]::GetThreadDpiAwarenessContext(), $dpiContext)) {
+  throw 'Per-Monitor-DPI-Awareness-V2 konnte nicht aktiviert werden.'
+}
+`
+
+func enablePerMonitorV2DPIAwareness() error {
+	if err := setProcessDpiAwarenessContext.Find(); err != nil {
+		return fmt.Errorf("SetProcessDpiAwarenessContext ist nicht verfügbar: %w", err)
+	}
+	result, _, callErr := setProcessDpiAwarenessContext.Call(dpiAwarenessContextPerMonitorAwareV2)
+	if result != 0 {
+		return nil
+	}
+	if err := getThreadDpiAwarenessContext.Find(); err != nil {
+		return fmt.Errorf("DPI-Awareness-Kontext konnte nicht geprüft werden: %w", err)
+	}
+	currentContext, _, _ := getThreadDpiAwarenessContext.Call()
+	if currentContext != 0 {
+		if err := areDpiAwarenessContextsEqual.Find(); err != nil {
+			return fmt.Errorf("DPI-Awareness-Kontext konnte nicht geprüft werden: %w", err)
+		}
+		equal, _, _ := areDpiAwarenessContextsEqual.Call(currentContext, dpiAwarenessContextPerMonitorAwareV2)
+		if equal != 0 {
+			return nil
+		}
+	}
+	if callErr == syscall.Errno(0) {
+		return fmt.Errorf("SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) wurde abgelehnt")
+	}
+	return fmt.Errorf("SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) fehlgeschlagen: %v", callErr)
+}
+
 func runDesktopWindow(target string) error {
+	if err := enablePerMonitorV2DPIAwareness(); err != nil {
+		return err
+	}
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
 		return fmt.Errorf("WebView2-Datenordner konnte nicht bestimmt werden: %w", err)
@@ -275,7 +329,7 @@ func runPowerShellContext(ctx context.Context, script string) ([]byte, error) {
 }
 
 func calibrateOCRRegion() (ocrRect, error) {
-	const script = `
+	script := powershellPerMonitorDPIAwareness + `
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -372,15 +426,15 @@ $form.Dispose()
 	return ocrRect{}, fmt.Errorf("Auswahl abgebrochen oder ungültig")
 }
 
-func readScreenBucks(rect ocrRect) (int64, error) {
+func readScreenBucks(rect ocrRect) (int64, string, error) {
 	if err := validateOCRRect(rect); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if !ocrProcessMu.TryLock() {
-		return 0, errOCRBusy
+		return 0, "", errOCRBusy
 	}
 	defer ocrProcessMu.Unlock()
-	script := fmt.Sprintf(`
+	script := fmt.Sprintf(powershellPerMonitorDPIAwareness+`
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 Add-Type -AssemblyName System.Drawing
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
@@ -405,9 +459,12 @@ $scaledGraphics = [System.Drawing.Graphics]::FromImage($scaledBitmap)
 $memory = New-Object System.IO.MemoryStream
 $stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
 $writer = New-Object Windows.Storage.Streams.DataWriter($stream)
+$previewMemory = New-Object System.IO.MemoryStream
 $attributes = New-Object System.Drawing.Imaging.ImageAttributes
 try {
   $graphics.CopyFromScreen(%d, %d, 0, 0, $bitmap.Size, [System.Drawing.CopyPixelOperation]::SourceCopy)
+  $bitmap.Save($previewMemory, [System.Drawing.Imaging.ImageFormat]::Png)
+  $preview = [Convert]::ToBase64String($previewMemory.ToArray())
   $stepX = [Math]::Max(1, [int][Math]::Floor($bitmap.Width / 20.0))
   $stepY = [Math]::Max(1, [int][Math]::Floor($bitmap.Height / 20.0))
   $luminance = 0.0
@@ -447,10 +504,13 @@ try {
   $softwareBitmap = AwaitOperation ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
   try {
     $result = AwaitOperation ($engine.RecognizeAsync($softwareBitmap)) ([Windows.Media.Ocr.OcrResult])
-    [Console]::Out.WriteLine($result.Text)
+    $text = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([string]$result.Text))
+    $capture = [ordered]@{ text = $text; preview = $preview }
+    [Console]::Out.WriteLine((ConvertTo-Json -InputObject $capture -Compress))
   } finally { $softwareBitmap.Dispose() }
 } finally {
   $attributes.Dispose()
+  $previewMemory.Dispose()
   $writer.Dispose()
   $stream.Dispose()
   $memory.Dispose()
@@ -461,9 +521,9 @@ try {
 }`, rect.Width, rect.Height, rect.Width, rect.Height, rect.X, rect.Y)
 	output, err := runOCRPowerShell(script)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	return parseBucksOCR(string(output))
+	return parseOCRCapture(output)
 }
 
 func showDesktopError(err error) {

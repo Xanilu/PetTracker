@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.2 — 2026-12-26
+- Das Event-Enddatum stammt jetzt aus dem aktiven Event; die Übersicht zeigt Countdown und Enddatum und führt direkt zum Events-Tab.
+- Event-Pets werden nicht mehr in die normalen Bucks-Ziele und Kaufempfehlungen der Übersicht eingerechnet.
+
 ## v1.4.0
 - Events lassen sich parallel verwalten, archivieren und mit getrennten Währungen, Kontoständen, Zielen und Fortschritten planen.
 - Offizielle Event-Presets werden direkt aus dem Repository synchronisiert; Updates ergänzen neue Inhalte, ohne Käufe, Ziele oder Profilfortschritt zu verlieren.

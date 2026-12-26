@@ -92,6 +92,25 @@ const eventPreset = L.validateEvent({
   pets: [{ id: 'mouse', name: 'Mouse', emoji: '🐭', price: 100, rarity: 'Rare', goal: 1 }],
   boxes: [], checklist: [{ id: 'door', label: 'Calendar reward' }],
 });
+const activeEvents = { events: [
+  { id: 'archived', archived: true, ends: '2026-12-31' },
+  Object.assign({}, eventPreset, { id: 'winter', archived: false }),
+  { id: 'spring', archived: false, ends: '2027-03-01' },
+] };
+eq(L.activeEvent(activeEvents, 'winter').id, 'winter', 'Aktiv ausgewähltes Event wird verwendet');
+eq(L.activeEvent(activeEvents, 'archived').id, 'winter', 'Archivierte Auswahl fällt auf ein aktives Event zurück');
+eq(L.eventEndTs(activeEvents, 'winter'), L.eventEndTsFromDate('2027-01-04'), 'Event-Enddatum stammt vom aktiven Preset');
+const eventPetState = L.migrate({
+  eventModelVersion: 1,
+  settings: { target: 21 },
+  pets: [{ id: 'mouse', name: 'Mouse', source: 'shop', price: 100 }, { id: 'buck-pet', name: 'Buck Pet', source: 'shop', price: 50 }],
+  events: [eventPreset],
+  profiles: [L.newProfile('Overview', '#fff')],
+});
+const eventPetTotals = L.totals(eventPetState, eventPetState.profiles[0]);
+eq(eventPetTotals.rows.length, 1, 'Event-Pets erscheinen nicht in den Standard-Bucks-Zielen');
+eq(eventPetTotals.rows[0].pet.id, 'buck-pet', 'Normale Bucks-Ziele bleiben in den Übersichtssummen');
+eq(eventPetTotals.needTotal, 21, 'Event-Pets verfälschen nicht das 21er-Standardziel');
 const installedEvent = L.mergeEventPreset(null, eventPreset), eventProfile = L.newProfile('Event', '#fff');
 L.eventProgress(eventProfile, installedEvent.id).goals.mouse = 3;
 L.addPurchase(eventProfile, 'event:winter:mouse', 1, 100, t0, 'Gingerbread');

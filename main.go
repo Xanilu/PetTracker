@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,7 @@ var eventPresetFS embed.FS
 
 // Werden beim Release-Build per -ldflags gesetzt (siehe .github/workflows/release.yml)
 var (
-	version = "1.4.0"
+	version = "1.4.2"
 	repo    = "" // "besitzer/PetTracker"
 )
 
@@ -108,6 +109,36 @@ func validateOCRRect(rect ocrRect) error {
 		return fmt.Errorf("ungültiger OCR-Bildschirmausschnitt")
 	}
 	return nil
+}
+
+type ocrCaptureOutput struct {
+	Text    string `json:"text"`
+	Preview string `json:"preview"`
+}
+
+func parseOCRCapture(output []byte) (int64, string, error) {
+	var capture ocrCaptureOutput
+	if err := json.Unmarshal(output, &capture); err != nil {
+		return 0, "", fmt.Errorf("OCR-Ausgabe konnte nicht gelesen werden: %w", err)
+	}
+	text, err := base64.StdEncoding.DecodeString(capture.Text)
+	if err != nil {
+		return 0, "", fmt.Errorf("OCR-Text ist ungültig: %w", err)
+	}
+	preview, err := base64.StdEncoding.DecodeString(capture.Preview)
+	if err != nil {
+		return 0, "", fmt.Errorf("OCR-Vorschaubild ist ungültig: %w", err)
+	}
+	config, format, err := image.DecodeConfig(bytes.NewReader(preview))
+	if err != nil || format != "png" || config.Width < 1 || config.Height < 1 ||
+		int64(config.Width)*int64(config.Height) > 1_000_000 {
+		return 0, "", fmt.Errorf("OCR-Vorschaubild ist kein gültiges PNG")
+	}
+	value, err := parseBucksOCR(string(text))
+	if err != nil {
+		return 0, "", err
+	}
+	return value, capture.Preview, nil
 }
 
 func allowedFandomImage(rawURL string) (*url.URL, error) {
@@ -437,7 +468,7 @@ func handleOCRPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "OCR-Abfrage ist zu häufig", http.StatusTooManyRequests)
 		return
 	}
-	value, err := readScreenBucks(request.Rect)
+	value, preview, err := readScreenBucks(request.Rect)
 	if err != nil {
 		status := http.StatusBadGateway
 		if errors.Is(err, errOCRBusy) {
@@ -446,7 +477,7 @@ func handleOCRPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Zahl konnte nicht erkannt werden: "+err.Error(), status)
 		return
 	}
-	jsonOut(w, map[string]int64{"value": value})
+	jsonOut(w, map[string]any{"value": value, "preview": preview})
 }
 
 func handleOCRRead(w http.ResponseWriter, r *http.Request) {
@@ -467,7 +498,7 @@ func handleOCRRead(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	bucks, err := readScreenBucks(rect)
+	bucks, preview, err := readScreenBucks(rect)
 	if err != nil {
 		status := http.StatusBadGateway
 		if errors.Is(err, errOCRBusy) {
@@ -476,7 +507,7 @@ func handleOCRRead(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Währung konnte nicht erkannt werden: "+err.Error(), status)
 		return
 	}
-	jsonOut(w, map[string]int64{"bucks": bucks})
+	jsonOut(w, map[string]any{"bucks": bucks, "preview": preview})
 }
 
 func writable(dir string) bool {
