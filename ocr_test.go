@@ -11,7 +11,7 @@ import (
 
 var _ func(ocrRect) (int64, string, error) = readScreenBucks
 
-func TestParseOCRCapture(t *testing.T) {
+func TestParseOCRCaptureWithPowerShellCLIXML(t *testing.T) {
 	var encodedPNG bytes.Buffer
 	if err := png.Encode(&encodedPNG, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
 		t.Fatalf("encode test PNG: %v", err)
@@ -24,6 +24,7 @@ func TestParseOCRCapture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encode OCR capture: %v", err)
 	}
+	output = append([]byte("#< CLIXML\r\n"), output...)
 	value, preview, err := parseOCRCapture(output)
 	if err != nil {
 		t.Fatalf("parseOCRCapture() error = %v", err)

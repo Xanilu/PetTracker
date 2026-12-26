@@ -117,6 +117,9 @@ type ocrCaptureOutput struct {
 }
 
 func parseOCRCapture(output []byte) (int64, string, error) {
+	if jsonStart := bytes.IndexByte(output, '{'); jsonStart >= 0 {
+		output = output[jsonStart:]
+	}
 	var capture ocrCaptureOutput
 	if err := json.Unmarshal(output, &capture); err != nil {
 		return 0, "", fmt.Errorf("OCR-Ausgabe konnte nicht gelesen werden: %w", err)

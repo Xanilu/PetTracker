@@ -68,6 +68,8 @@ const (
 )
 
 const powershellPerMonitorDPIAwareness = `
+$ProgressPreference = 'SilentlyContinue'
+$WarningPreference = 'SilentlyContinue'
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
