@@ -18,7 +18,8 @@
   L.setLocale('de-DE');
   L.num = (n) => nf.format(Math.round(n));
   L.num1 = (n) => nf1.format(n);
-  L.money = (n, cur) => (n < 0 ? '−' : '') + nf.format(Math.abs(Math.round(n))) + ' ' + (cur || '$');
+  const currencyUnit = (cur) => !cur || String(cur).toLowerCase() === 'bucks' ? '$' : cur;
+  L.money = (n, cur) => (n < 0 ? '−' : '') + nf.format(Math.abs(Math.round(n))) + ' ' + currencyUnit(cur);
   L.compact = (n, cur) => {
     const a = Math.abs(n), s = n < 0 ? '−' : '';
     let t;
@@ -26,7 +27,7 @@
     else if (a >= 1e4) t = nf.format(a / 1e3) + 'k';
     else if (a >= 1e3) t = nf1.format(a / 1e3) + 'k';
     else t = nf.format(a);
-    return s + t + (cur ? ' ' + cur : '');
+    return s + t + (cur ? ' ' + currencyUnit(cur) : '');
   };
   L.dur = (ms) => {
     if (ms == null || !isFinite(ms)) return '–';
@@ -272,7 +273,7 @@
       if (!rows.length) continue;
       const items = rows.filter((r) => r.missing > 0 && r.pet.chance > 0).map((r) => ({ k: r.missing, p: r.pet.chance, row: r }));
       const exp = L.expBoxes(items), conf = L.boxesForConf(items, S.settings.confidence);
-      const bought = P.purchases.filter((p) => p.item === 'box:' + b.id).reduce((a, p) => a + p.qty, 0);
+      const bought = P.purchases.filter((p) => p.item === 'box:' + b.id && recordCurrency(p) === 'Bucks').reduce((a, p) => a + p.qty, 0);
       out.push({ box: b, rows, items, exp, conf, expCost: Math.ceil(exp) * b.price, confCost: conf * b.price, bought });
     }
     return out;
@@ -436,30 +437,38 @@
       const need = progress.goals[pet.id] == null ? (pet.goal || 1) : progress.goals[pet.id];
       const have = (progress.stock[pet.id] || 0) + bought + dropped;
       const missing = Math.max(0, need - have), price = pet.price || 0;
-      return { pet, need, have, missing, price, cost: pet.source === 'box' ? 0 : missing * price, bought, dropped };
+      return { pet, need, have, missing, price, unit: pet.source === 'box' ? 0 : price, cost: pet.source === 'box' ? 0 : missing * price, bought, dropped };
     });
   };
-  L.eventPlan = (event, P, now, hoursPerDay) => {
+  L.eventPlan = (event, P, now, hoursPerDay, settings = {}) => {
     const currency = L.normalizeCurrency(event.currency), rows = L.eventRows(event, P);
     const money = L.currentMoney(P, currency), income = L.income(P, now, currency);
-    const rate = income.perHour, endTs = L.eventEndTsFromDate(event.ends);
+    const rate = income.perHour * (settings.bonus ? 1 + (settings.bonusPct || 25) / 100 : 1), endTs = L.eventEndTsFromDate(event.ends);
     const daysLeft = endTs == null ? null : Math.max(0, (endTs - now) / MS_D);
     const shopCost = rows.reduce((sum, row) => sum + row.cost, 0);
     const groups = (event.boxes || []).map((box) => {
-      const items = rows.filter((row) => row.pet.source === 'box' && row.pet.boxId === box.id && row.missing > 0 && row.pet.chance > 0)
+      const boxRows = rows.filter((row) => row.pet.source === 'box' && row.pet.boxId === box.id);
+      const items = boxRows.filter((row) => row.missing > 0 && row.pet.chance > 0)
         .map((row) => ({ k: row.missing, p: row.pet.chance, row }));
-      const expected = Math.ceil(L.expBoxes(items));
-      return { box, items, expected, cost: expected * box.price };
+      const exp = L.expBoxes(items), expected = Math.ceil(exp), conf = L.boxesForConf(items, settings.confidence || 0.9);
+      const bought = P.purchases.filter((purchase) => purchase.item === `event-box:${event.id}:${box.id}`)
+        .reduce((sum, purchase) => sum + purchase.qty, 0);
+      return {
+        box, rows: boxRows, items, exp, expected, conf, expCost: expected * box.price, confCost: conf * box.price,
+        cost: expected * box.price, bought, eventId: event.id, currency,
+      };
     });
-    const remaining = shopCost + groups.reduce((sum, group) => sum + group.cost, 0), current = money || 0;
+    const boxCost = groups.reduce((sum, group) => sum + group.cost, 0);
+    const remaining = shopCost + boxCost, current = money || 0;
     const future = rate * hoursPerDay * (daysLeft || 0), budget = current + future;
     const remainingAfterBalance = Math.max(0, remaining - current);
+    const needTotal = rows.reduce((sum, row) => sum + row.need, 0), missTotal = rows.reduce((sum, row) => sum + row.missing, 0);
     return {
-      rows, groups, shopCost, income, money, currency, rate, endTs, daysLeft, remaining, future, budget,
+      rows, groups, shopCost, boxCost, income, inc: income, money, currency, eventId: event.id, rate, endTs, daysLeft, remaining, stillNeeded: remainingAfterBalance,
+      needTotal, missTotal, future, budget, requiredHours: rate > 0 ? remainingAfterBalance / rate : null,
       reqPerDay: daysLeft > 0 ? remainingAfterBalance / daysLeft : remainingAfterBalance,
       reqHours: rate > 0 && daysLeft > 0 ? remainingAfterBalance / daysLeft / rate : null,
-      progress: rows.reduce((sum, row) => sum + row.need, 0) ?
-        1 - rows.reduce((sum, row) => sum + row.missing, 0) / rows.reduce((sum, row) => sum + row.need, 0) : 1,
+      progress: needTotal ? 1 - missTotal / needTotal : 1,
     };
   };
   L.addEventDrop = (P, event, petId, qty, ts) => {

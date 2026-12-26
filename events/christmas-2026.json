@@ -1,13 +1,13 @@
 {
   "id": "christmas-2026",
   "name": "Christmas Event 2026",
-  "version": 1,
+  "version": 2,
   "currency": "Gingerbread",
   "ends": "2027-01-04",
   "boxes": [
     {
       "id": "snow-globe-box",
-      "name": "Snow Globe Box",
+      "name": "Snowy Box",
       "emoji": "🌨️",
       "price": 15000
     }

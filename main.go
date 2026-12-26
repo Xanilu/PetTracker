@@ -44,7 +44,7 @@ var eventPresetFS embed.FS
 
 // Werden beim Release-Build per -ldflags gesetzt (siehe .github/workflows/release.yml)
 var (
-	version = "1.4.2"
+	version = "1.4.5"
 	repo    = "" // "besitzer/PetTracker"
 )
 

@@ -151,10 +151,12 @@
       `<optgroup label="Sonstiges"><option value="other" ${sel && sel.startsWith('other') ? 'selected' : ''}>✏️ Etwas anderes (frei eintragen)</option></optgroup>`;
   }
   function dlgPurchase(item, edit, options = {}) {
-    const p = P(), it = item || (S.pets.find((x) => x.source === 'shop') || {}).id || 'other';
+    const p = P(), event = options.eventId && L.event(S, options.eventId);
+    const eventShopPet = event && event.pets.find((pet) => pet.source === 'shop');
+    const it = item || (event ? (eventShopPet ? `event:${event.id}:${eventShopPet.id}` : 'other') : (S.pets.find((x) => x.source === 'shop') || {}).id || 'other');
     const price0 = edit ? edit.unitPrice : L.itemPrice(S, it);
     const editOther = edit && edit.item.startsWith('other:');
-    const initialEventId = options.eventId || (edit && edit.eventId) || (it.startsWith('event:') ? it.split(':')[1] : null);
+    const initialEventId = (edit && edit.eventId) || (it.startsWith('event:') ? it.split(':')[1] : null) || (event && event.id);
     const initialEvent = initialEventId && L.event(S, initialEventId);
     const initialCurrency = L.normalizeCurrency((initialEvent && initialEvent.currency) || (edit && edit.currency) || options.currency || 'Bucks');
     modal({
@@ -248,11 +250,11 @@
       },
     });
   }
-  function dlgStartSession() {
-    const p = P(), curM = L.currentMoney(p, 'Bucks');
+  function dlgStartSession(currency = 'Bucks') {
+    const p = P(), initialCurrency = L.normalizeCurrency(currency), curM = L.currentMoney(p, initialCurrency);
     modal({
       title: '▶ Session starten', ok: 'Los geht’s',
-      body: field('Währung', `<select name="currency">${currencyOptions('Bucks')}</select>`) +
+      body: field('Währung', `<select name="currency">${currencyOptions(initialCurrency)}</select>`) +
         field('Geld zum Start', num('money', curM != null ? Math.round(curM) : '', 'min="0"'), curM != null ? 'Vorausgefüllt mit deinem aktuellen Geld – anpassen, falls es nicht stimmt.' : 'Trag ein, wie viel Geld du im Spiel hast.') +
         field('Startzeit', dtl('ts', now)),
       onInput: (v, el) => {
@@ -312,9 +314,10 @@
   }
   function dlgPet(edit) {
     const pet = edit || { name: '', emoji: '🐾', source: 'shop', price: 10000, boxId: S.boxes[0] && S.boxes[0].id, chance: 0.05, rarity: 'Uncommon' };
+    const catalogPets = (window.PET_CATALOG || []).filter((item) => item.kind === 'pet');
     modal({
       title: edit ? 'Pet bearbeiten' : '＋ Neues Pet',
-      body: `<div class="two">${field('Name', `<input type="text" name="name" value="${esc(pet.name)}">`)}${field('Emoji', `<input type="text" name="emoji" value="${esc(pet.emoji)}">`)}</div>
+      body: `<div class="two">${field('Name / Katalog', `<input type="text" name="name" list="targetPetCatalog" value="${esc(pet.name)}"><datalist id="targetPetCatalog">${catalogPets.map((item) => `<option value="${esc(item.name)}">`).join('')}</datalist>`)}${field('Emoji', `<input type="text" name="emoji" value="${esc(pet.emoji)}">`)}</div>
         ${field('Woher?', `<select name="source"><option value="shop" ${pet.source === 'shop' ? 'selected' : ''}>Kaufbar mit Geld</option>${S.boxes.length ? `<option value="box" ${pet.source === 'box' ? 'selected' : ''}>Nur aus Box / Egg</option>` : ''}</select>`)}
         <div id="f_shop">${field('Preis', num('price', pet.price || ''))}</div>
         <div id="f_box">${field('Box', `<select name="boxId">${S.boxes.map((b) => `<option value="${esc(b.id)}" ${pet.boxId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`)}

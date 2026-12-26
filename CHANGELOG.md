@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.5 — 2026-12-26
+- Übersicht und Top-Bar können zwischen Bucks und der Währung des aktiven Events wechseln; Geldverlauf, Kaufvorschläge und Planer verwenden die dazugehörigen Daten.
+- Event-Boxen aus Presets erscheinen in „Eggs & Boxen“ inklusive ihrer Pet-Drops und Wahrscheinlichkeitsberechnung.
+- Der Planer berechnet Event-Ziele und Farmzeit anhand des Einkommens in der Event-Währung.
+
 ## v1.4.2 — 2026-12-26
 - Das Event-Enddatum stammt jetzt aus dem aktiven Event; die Übersicht zeigt Countdown und Enddatum und führt direkt zum Events-Tab.
 - Event-Pets werden nicht mehr in die normalen Bucks-Ziele und Kaufempfehlungen der Übersicht eingerechnet.

@@ -125,6 +125,16 @@ eq(L.eventRows(updatedEvent, eventProfile)[0].have, 1, 'Preset-Update erhält K�
 eq(L.eventRows(updatedEvent, eventProfile)[0].need, 3, 'Preset-Update erhält Profilziele');
 eq(L.minigameStats(eventProfile, 'winter')[0].perMinute, 60, 'Minigame-Effizienz wird pro Minute berechnet');
 eq(L.validateEvent(eventPreset).currency, 'Gingerbread', 'Strenge Event-Validierung akzeptiert gültige Presets');
+const christmasPreset = L.validateEvent(require('../events/christmas-2026.json'));
+const christmasProfile = L.newProfile('Christmas', '#fff');
+const christmasPlan = L.eventPlan(christmasPreset, christmasProfile, t0, 4, { confidence: 0.9 });
+eq(christmasPreset.version, 2, 'Christmas-Preset enthält die aktualisierte Version');
+eq(christmasPreset.boxes[0].name, 'Snowy Box', 'Snowy Box wird aus dem Event-Preset geladen');
+eq(christmasPlan.currency, 'Gingerbread', 'Event-Planer verwendet die Event-Währung');
+eq(christmasPlan.groups[0].rows.length, 4, 'Event-Box enthält ihre vier Event-Pets');
+eq(christmasPlan.groups[0].items.length, 4, 'Event-Box-Drops fließen in die Wahrscheinlichkeitsrechnung ein');
+eq(christmasPlan.groups[0].items.reduce((sum, item) => sum + item.p, 0), 1, 'Event-Box-Drop-Chancen summieren sich auf 100 %');
+eq(L.money(1000, 'Bucks'), '1.000 $', 'Bucks behalten im Währungs-Format das Dollarzeichen');
 const apiPreset = L.validateEvent({
   id: 'api-event', name: 'API Event', currency: 'Gingerbread', ends: '', version: 1,
   pets: [{ id: 'shop-pet', name: 'Shop Pet', emoji: '🐾', price: 100, rarity: 'Common', goal: 1 }],

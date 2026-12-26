@@ -7,41 +7,63 @@
 
   // ---------- Boxen ----------
   function boxCurve(g) {
-    const max = Math.ceil(g.conf * 1.3 / 10) * 10, pts = [];
-    for (let i = 0; i <= 70; i++) { const n = Math.round((max * i) / 70); const pr = L.jointProb(n, g.items) * 100; pts.push([n, pr, `Mit <b>${L.num(n)}</b> Boxen (${M(n * g.box.price)})\nChance fertig: <b>${pr.toFixed(1)}%</b>`]); }
+    const max = Math.max(10, Math.ceil(g.conf * 1.3 / 10) * 10), pts = [];
+    for (let i = 0; i <= 70; i++) { const n = Math.round((max * i) / 70); const pr = L.jointProb(n, g.items) * 100; pts.push([n, pr, `Mit <b>${L.num(n)}</b> Boxen (${M(n * g.box.price, g.currency)})\nChance fertig: <b>${pr.toFixed(1)}%</b>`]); }
     const xt = C.niceTicks(0, max, 6).filter((v) => v <= max).map((v) => ({ x: v, label: L.num(v) }));
     return C.line({ series: [{ color: '#ff7a1a', area: true, glow: true, pts, width: 3 }], x0: 0, x1: max, y0: 0, y1: 100, xTicks: xt, yFmt: (v) => v + '%',
       vlines: [{ x: Math.ceil(g.exp), color: '#35d0ff', label: 'Ø ' + L.num(Math.ceil(g.exp)) }, { x: g.conf, color: '#ff5d7a', label: Math.round(S().settings.confidence * 100) + '% ' + L.num(g.conf) }], h: 270 });
   }
   function boxOut(g, n) {
     const pr = L.jointProb(n, g.items) * 100;
-    return `<div class="row sb"><span class="big-slider">${L.num(n)} <small class="mut" style="font-size:15px">Boxen</small></span><span class="chip vio">${M(n * g.box.price)}</span></div>
+    return `<div class="row sb"><span class="big-slider">${L.num(n)} <small class="mut" style="font-size:15px">Boxen</small></span><span class="chip vio">${M(n * g.box.price, g.currency)}</span></div>
       <div class="progress-line" style="margin:10px 0"><span class="mut">Chance, dass alles fertig wird</span><div class="bar"><i style="width:${pr}%"></i></div><b>${pr.toFixed(1)}%</b></div>
       <table>${g.items.map((it) => { const e = n * it.p; return `<tr><td>${esc(it.row.pet.emoji)} ${esc(it.row.pet.name)}</td><td class="r">erwartet <b>${e >= 100 ? L.num(e) : L.num1(e)}</b> von ${it.k}</td><td class="r">${e >= it.k ? '<span class="chip good">reicht</span>' : `<span class="chip warn">${Math.round((e / it.k) * 100)}%</span>`}</td></tr>`; }).join('')}</table>`;
   }
+  function boxGroups(s = S(), p = A.P()) {
+    const totals = L.totals(s, p), groups = totals.groups.map((group) => Object.assign({}, group, { currency: 'Bucks', groupKey: group.box.id }));
+    for (const box of s.boxes) if (!groups.some((group) => group.box.id === box.id)) {
+      groups.push({ box, rows: [], items: [], exp: 0, conf: 0, expCost: 0, confCost: 0, bought: 0, currency: 'Bucks', groupKey: box.id });
+    }
+    const event = L.activeEvent(s, ui.eventId);
+    const eventPlan = event ? L.eventPlan(event, p, A.getNow(), A.hpd(L.income(p, A.getNow(), event.currency)), s.settings) : null;
+    if (eventPlan) for (const group of eventPlan.groups) {
+      groups.push(Object.assign({}, group, { groupKey: `event:${event.id}:${group.box.id}` }));
+    }
+    return groups;
+  }
   function pBoxen() {
-    const s = S(), p = A.P(), T = L.totals(s, p), g = T.groups.find((x) => x.box.id === ui.boxSel) || T.groups[0], TT = I18n.T;
-    if (!s.boxes.length) return `<div class="card"><div class="empty"><div class="e">🥚</div>${TT('Noch kein Egg und keine Box angelegt. Lege eins an (Name, Preis) und ordne danach Pets zu, die daraus fallen – ich rechne dir dann aus, wie viele du brauchst.', 'No egg or box yet. Create one (name, price) and assign pets that can drop from it – I will calculate how many you need.')}<div class="row" style="justify-content:center;margin-top:14px"><button class="btn pri" data-act="addContainer">＋ ${TT('Egg / Box anlegen', 'Add egg / box')}</button><button class="btn" data-act="loadExample">🧪 ${TT('Beispiel laden', 'Load example')}</button></div></div></div>`;
-    if (!g) return `<div class="card"><h3>${s.boxes.map((b) => esc(b.emoji) + ' ' + esc(b.name)).join(' · ')}<span class="sp"></span><button class="btn sm" data-act="addContainer">＋ ${TT('Egg / Box', 'Egg / box')}</button></h3><div class="empty"><div class="e">🎯</div>${TT('Jetzt noch Pets anlegen, die aus dieser Box oder diesem Egg fallen können (Pets → „Nur aus Box / Egg“, mit Chance).', 'Now add pets that can drop from this box or egg (Pets → "Only from box/egg", with chance).')}<div style="margin-top:14px"><button class="btn pri" data-act="addPet">＋ ${TT('Pet hinzufügen', 'Add pet')}</button></div></div></div>`;
-    if (ui.boxN == null) ui.boxN = g.conf;
+    const s = S(), p = A.P(), TT = I18n.T, event = L.activeEvent(s, ui.eventId), groups = boxGroups(s, p);
+    const g = groups.find((group) => group.groupKey === ui.boxSel) || groups[0];
+    if (!g) return `<div class="card"><div class="empty"><div class="e">🥚</div>${TT('Noch kein Egg und keine Box angelegt. Lege ein Egg oder eine Box an und ordne Pets samt Drop-Chance zu.', 'No egg or box yet. Create one and assign pets with their drop chances.')}<div class="row" style="justify-content:center;margin-top:14px"><button class="btn pri" data-act="addContainer">＋ ${TT('Egg / Box anlegen', 'Add egg / box')}</button>${event ? `<button class="btn" data-act="eventBoxAdd" data-id="${esc(event.id)}">＋ ${TT('Event-Box', 'Event box')}</button>` : ''}<button class="btn" data-act="loadExample">🧪 ${TT('Beispiel laden', 'Load example')}</button></div></div></div>`;
+    if (ui.boxN == null) ui.boxN = Math.max(1, g.conf);
     const rows = g.rows, pull = p.drops, bought = g.bought;
     const worst = g.items.length ? g.items.reduce((a, b) => (b.row.missing / b.p > a.row.missing / a.p ? b : a)) : null;
-    const tabs = T.groups.length > 1 ? `<div class="seg" style="margin-bottom:14px">${T.groups.map((x) => `<button class="${x.box.id === g.box.id ? 'on' : ''}" data-act="boxsel" data-id="${esc(x.box.id)}">${esc(x.box.emoji)} ${esc(x.box.name)}</button>`).join('')}</div>` : '';
-    return tabs + `<div class="card" style="margin-bottom:16px;background:linear-gradient(135deg,rgba(255,122,26,.22),var(--card))"><div class="row sb wrap"><div><h3 style="margin:0">${esc(g.box.emoji)} ${esc(g.box.name)}</h3><div class="kpi"><div class="v">${M(g.box.price)} <small class="mut" style="font-size:15px">pro Box</small></div></div></div>
-        <div class="row"><button class="btn sm" data-act="addContainer">＋ Egg / Box</button><button class="btn sm" data-act="editBox" data-id="${esc(g.box.id)}">✏️ Bearbeiten</button><button class="btn pri big" data-act="boxopen" data-id="${esc(g.box.id)}">🎁 Box öffnen</button></div></div></div>
-      <div class="grid g4">${kpi('Ø Boxen bis alles fertig', L.num(Math.ceil(g.exp)), `Kosten ca. ${K(g.expCost)}`)}${kpi(Math.round(s.settings.confidence * 100) + '% Sicherheit', L.num(g.conf), `Kosten ca. ${K(g.confCost)}`)}${kpi('Engpass', worst ? esc(worst.row.pet.emoji) + ' ' + esc(worst.row.pet.name) : '–', worst ? `${Math.round(worst.p * 1000) / 10}% Chance · fehlt ${worst.k}` : 'alles fertig')}${kpi('Schon geöffnet', L.num(bought), `${K(bought * g.box.price)} ausgegeben`)}</div>
+    const tabs = groups.length > 1 ? `<div class="seg" style="margin-bottom:14px">${groups.map((x) => `<button class="${x.groupKey === g.groupKey ? 'on' : ''}" data-act="boxsel" data-id="${esc(x.groupKey)}">${esc(x.box.emoji || '🎁')} ${esc(x.box.name)}</button>`).join('')}</div>` : '';
+    if (!rows.length) {
+      const addPet = g.eventId ? `<button class="btn pri" data-act="eventPetAdd" data-id="${esc(g.eventId)}" data-box-id="${esc(g.box.id)}">＋ ${TT('Pet aus Katalog hinzufügen', 'Add catalog pet')}</button>` : '<button class="btn pri" data-act="addPet">＋ Pet hinzufügen</button>';
+      return tabs + `<div class="card"><h3>${esc(g.box.emoji || '🎁')} ${esc(g.box.name)} <span class="sp"></span><span class="chip">${esc(g.currency)}</span></h3>
+        <div class="empty"><div class="e">🎯</div>${TT('Für diese Box sind noch keine Pets mit Drop-Chancen hinterlegt.', 'This box has no pets or drop chances yet.')}<div class="row" style="justify-content:center;margin-top:14px">${addPet}</div></div></div>`;
+    }
+    return tabs + `<div class="card" style="margin-bottom:16px;background:linear-gradient(135deg,rgba(255,122,26,.22),var(--card))"><div class="row sb wrap"><div><h3 style="margin:0">${esc(g.box.emoji)} ${esc(g.box.name)}</h3><div class="kpi"><div class="v">${M(g.box.price, g.currency)} <small class="mut" style="font-size:15px">pro Box</small></div></div></div>
+        <div class="row"><button class="btn sm" data-act="${g.eventId ? 'eventBoxAdd' : 'addContainer'}" ${g.eventId ? `data-id="${esc(g.eventId)}"` : ''}>＋ Egg / Box</button><button class="btn sm" data-act="${g.eventId ? 'eventBoxEdit' : 'editBox'}" ${g.eventId ? `data-event-id="${esc(g.eventId)}"` : ''} data-id="${esc(g.box.id)}">✏️ Bearbeiten</button>
+          <button class="btn pri big" data-act="${g.eventId ? 'eventBox' : 'boxopen'}" ${g.eventId ? `data-event-id="${esc(g.eventId)}"` : ''} data-id="${esc(g.box.id)}">🎁 Box öffnen</button></div></div></div>
+      <div class="grid g4">${kpi('Ø Boxen bis alles fertig', L.num(Math.ceil(g.exp)), `Kosten ca. ${K(g.expCost, g.currency)}`)}${kpi(Math.round(s.settings.confidence * 100) + '% Sicherheit', L.num(g.conf), `Kosten ca. ${K(g.confCost, g.currency)}`)}${kpi('Engpass', worst ? esc(worst.row.pet.emoji) + ' ' + esc(worst.row.pet.name) : '–', worst ? `${Math.round(worst.p * 1000) / 10}% Chance · fehlt ${worst.k}` : 'alles fertig')}${kpi('Schon geöffnet', L.num(bought), `${K(bought * g.box.price, g.currency)} ausgegeben`)}</div>
       <div class="grid g2"><div class="card"><h3>📊 Wie viele Boxen brauche ich?</h3>${boxCurve(g)}<div class="legend"><span><i style="background:#ff7a1a"></i>Chance, dass alle Pets fertig sind</span></div></div>
-        <div class="card"><h3>🎚️ Was bringt mir eine bestimmte Boxenzahl?</h3><input type="range" id="boxN" min="0" max="${Math.ceil(g.conf * 1.5)}" step="1" value="${ui.boxN}"><div id="boxOut" style="margin-top:12px">${boxOut(g, ui.boxN)}</div></div></div>
+        <div class="card"><h3>🎚️ Was bringt mir eine bestimmte Boxenzahl?</h3><input type="range" id="boxN" min="0" max="${Math.max(10, Math.ceil(g.conf * 1.5))}" step="1" value="${ui.boxN}"><div id="boxOut" style="margin-top:12px">${boxOut(g, ui.boxN)}</div></div></div>
       <div class="grid g2"><div class="card"><h3>📋 Inhalt der Box</h3><table><tr><th>Pet</th><th class="r">Chance</th><th class="r">Have</th><th class="r">Fehlt</th><th class="r">Ø Boxen allein</th></tr>${rows.map((r) => `<tr><td>${esc(r.pet.emoji)} ${esc(r.pet.name)} <span class="chip" style="color:${esc(A.petColor(r.pet))}">${esc(r.pet.rarity || '')}</span></td><td class="r">${Math.round(r.pet.chance * 1000) / 10}%</td><td class="r">${r.have}/${r.need}</td><td class="r">${r.missing || '✓'}</td><td class="r">${r.missing ? L.num(Math.ceil(r.missing / r.pet.chance)) : '–'}</td></tr>`).join('')}</table>
         <div class="hint" style="margin-top:10px">Die Pets fallen gleichzeitig. Die Kosten richten sich nach dem seltensten, die anderen kommen nebenbei mit.</div></div>
-        <div class="card"><h3>🍀 Glück-Check</h3>${bought ? `<table><tr><th>Pet</th><th class="r">Bekommen</th><th class="r">Erwartet</th><th></th></tr>${rows.map((r) => { const got = pull.filter((d) => d.petId === r.pet.id).reduce((a, d) => a + d.qty, 0), exp = bought * r.pet.chance, ratio = exp ? got / exp : 0; return `<tr><td>${esc(r.pet.emoji)} ${esc(r.pet.name)}</td><td class="r"><b>${got}</b></td><td class="r">${L.num1(exp)}</td><td class="r"><span class="chip ${ratio >= 1.1 ? 'good' : ratio <= 0.9 ? 'bad' : ''}">${ratio >= 1.1 ? '🍀 Glück' : ratio <= 0.9 ? 'Pech' : 'normal'}</span></td></tr>`; }).join('')}</table>` : '<div class="hint">Sobald du Boxen geöffnet hast, siehst du hier, ob du Glück oder Pech hattest.</div>'}</div></div>`;
+        <div class="card"><h3>🍀 Glück-Check</h3>${bought ? `<table><tr><th>Pet</th><th class="r">Bekommen</th><th class="r">Erwartet</th><th></th></tr>${rows.map((r) => { const got = pull.filter((d) => g.eventId ? d.eventId === g.eventId && d.eventPetId === r.pet.id : d.petId === r.pet.id).reduce((a, d) => a + d.qty, 0), exp = bought * r.pet.chance, ratio = exp ? got / exp : 0; return `<tr><td>${esc(r.pet.emoji)} ${esc(r.pet.name)}</td><td class="r"><b>${got}</b></td><td class="r">${L.num1(exp)}</td><td class="r"><span class="chip ${ratio >= 1.1 ? 'good' : ratio <= 0.9 ? 'bad' : ''}">${ratio >= 1.1 ? '🍀 Glück' : ratio <= 0.9 ? 'Pech' : 'normal'}</span></td></tr>`; }).join('')}</table>` : '<div class="hint">Sobald du Boxen geöffnet hast, siehst du hier, ob du Glück oder Pech hattest.</div>'}</div></div>`;
   }
 
   // ---------- Planer ----------
   function pPlaner() {
-    const s = S(), p = A.P(), now = A.getNow(), inc = L.income(p, now), h = A.hpd(inc);
+    const s = S(), p = A.P(), event = L.activeEvent(s, ui.eventId);
+    const currency = P1.dashboardCurrency(s), eventCurrency = event && L.normalizeCurrency(event.currency);
+    const plannerSwitch = `<div class="row wrap" style="justify-content:flex-end;margin-bottom:12px">${P1.dashboardCurrencySwitcher(s)}</div>`;
+    if (event && currency === eventCurrency) return eventPlanner(s, p, event);
+    const now = A.getNow(), inc = L.income(p, now), h = A.hpd(inc);
     const plan = L.plan(s, p, now, h, s.settings.bonus, ui.eventId), T = plan.T;
-    if (!inc.sessions.length) return `<div class="card"><div class="empty"><div class="e">🎯</div>Für den Planer brauche ich mindestens eine abgeschlossene Session, um dein Tempo zu kennen.</div></div>`;
+    if (!inc.sessions.length) return plannerSwitch + (event ? `<div class="card"><div class="hint">${I18n.T('Bucks und Event-Währung werden getrennt berechnet. Wähle die Event-Währung, um die Event-Ziele und deren Farmzeit zu sehen.', 'Bucks and event currency are calculated separately. Select the event currency to see its goals and farm time.')}</div></div>` : '') + `<div class="card"><div class="empty"><div class="e">🎯</div>Für den Planer brauche ich mindestens eine abgeschlossene Session, um dein Tempo zu kennen.</div></div>`;
     const rows = [2, 4, 6, 8, 10, 12, 16].map((hh) => L.plan(s, p, now, hh, s.settings.bonus, ui.eventId));
     const money = plan.money, eventEnd = L.eventEndTs(s, ui.eventId);
     const hl = []; if (T.shopCost > 0) hl.push({ y: T.shopCost, color: '#38e3a0', label: 'Alle Shop-Pets' }); if (T.remaining > 0) hl.push({ y: T.remaining, color: '#ff5d7a', label: 'Alles (Ø)' });
@@ -49,7 +71,7 @@
       C.line({ h: 270, x0: now, x1: eventEnd, y0: 0, yFmt: (v) => L.compact(v), hlines: hl,
         series: [{ color: '#8b6cff', area: true, glow: true, pts: [[now, money, `Jetzt\n${M(money)}`], [eventEnd, plan.budget, `Event-Ende\n${M(plan.budget)}`]], dots: true, dotR: 5 }] });
     const bx = plan.boxes[0];
-    return `<div class="grid g3">
+    return plannerSwitch + (event ? `<div class="card"><div class="hint">${I18n.T('Bucks-Planung. Event-Ziele und Event-Währung werden separat berechnet; wähle die Event-Währung, um den Event-Planer zu öffnen.', 'Bucks plan. Event goals and currency are calculated separately; select the event currency to open the event planner.')}</div></div>` : '') + `<div class="grid g3">
         <div class="card"><h3>⏰ Spielzeit pro Tag <span class="sp"></span><b style="font-size:20px;color:var(--text)" id="hpdv">${h} h</b></h3><input type="range" id="hpd" min="1" max="18" step="0.5" value="${h}"><div class="hint" style="margin-top:6px">Dein Schnitt bisher: ${L.num1(inc.hoursPerActiveDay)} h pro aktivem Tag · ${K(inc.perHour)} pro Stunde</div></div>
         <div class="card"><h3>✨ Event-Bonus</h3><div class="row sb"><span>+${s.settings.bonusPct}% mehr Geld</span><div class="seg"><button class="${s.settings.bonus ? '' : 'on'}" data-act="bonus" data-v="0">Aus</button><button class="${s.settings.bonus ? 'on' : ''}" data-act="bonus" data-v="1">An</button></div></div><div class="hint" style="margin-top:8px">Rechnet deine zukünftige Einnahmen mit Bonus (dein Stunden-Schnitt oben ist noch ohne).</div></div>
         <div class="card"><h3>🎲 Boxen-Rechnung</h3><div class="row sb"><span>Planen mit</span><div class="seg"><button class="${s.settings.risk === 'avg' ? 'on' : ''}" data-act="risk" data-v="avg">Durchschnitt</button><button class="${s.settings.risk === 'safe' ? 'on' : ''}" data-act="risk" data-v="safe">${Math.round(s.settings.confidence * 100)}% sicher</button></div></div></div></div>
@@ -60,6 +82,52 @@
       <div class="card"><h3>📈 Dein Geld bis zum Event-Ende</h3>${chart}<div class="legend"><span><i style="background:#8b6cff"></i>Geld (Prognose)</span><span><i style="background:#38e3a0"></i>Shop-Pets fertig</span><span><i style="background:#ff5d7a"></i>Alles fertig</span></div></div></div>
       <div class="card"><h3>🔭 Was wäre wenn … ich mehr spiele?</h3><table><tr><th>Spielzeit / Tag</th><th class="r">Geld am Event-Ende</th><th class="r">Boxen</th>${bx ? bx.drops.map((d) => `<th class="r">${esc(d.row.pet.emoji)}</th>`).join('') : ''}<th class="r">Alles fertig</th></tr>
         ${rows.map((r, i) => { const hh = [2, 4, 6, 8, 10, 12, 16][i], b = r.boxes[0]; return `<tr><td><b>${hh} h</b></td><td class="r">${K(r.budget)}</td><td class="r">${b ? L.num(b.n) : '–'}</td>${b ? b.drops.map((d) => `<td class="r">${L.num1(d.exp)}/${d.row.missing}</td>`).join('') : ''}<td class="r"><span class="chip ${!r.shopDone ? 'bad' : b && b.prob > 0.85 ? 'good' : b && b.prob > 0.3 ? 'warn' : 'bad'}">${!r.shopDone ? 'Shop fehlt' : b ? (b.prob * 100).toFixed(0) + '%' : '✓'}</span></td></tr>`; }).join('')}</table></div>`;
+  }
+  function eventPlanner(s, p, event) {
+    const now = A.getNow(), currency = L.normalizeCurrency(event.currency), TT = I18n.T;
+    const inc = L.income(p, now, currency), h = A.hpd(inc), settings = s.settings;
+    const project = (hours) => {
+      const result = L.eventPlan(event, p, now, hours, settings), budget = result.budget;
+      let rest = Math.max(0, budget - result.shopCost);
+      const boxes = result.groups.map((group) => {
+        const n = group.box.price > 0 ? Math.floor(rest / group.box.price) : 0;
+        rest -= n * group.box.price;
+        const drops = group.items.map((item) => ({ row: item.row, exp: Math.min(item.k, n * item.p), full: n * item.p >= item.k }));
+        return { group, n, drops, prob: group.items.length ? L.jointProb(n, group.items) : 1 };
+      });
+      return Object.assign(result, { boxes, shopDone: budget >= result.shopCost });
+    };
+    const plan = project(h), scenarios = [2, 4, 6, 8, 10, 12, 16].map((hours) => ({ hours, plan: project(hours) }));
+    const money = plan.money == null ? 0 : plan.money;
+    const marks = [];
+    if (plan.shopCost > 0) marks.push({ y: plan.shopCost, color: '#38e3a0', label: `${TT('Shop-Ziele', 'Shop goals')} (${currency})` });
+    if (plan.remaining > 0) marks.push({ y: plan.remaining, color: '#ff5d7a', label: `${TT('Alle Ziele', 'All goals')} (${currency})` });
+    const chart = plan.endTs == null ? `<div class="empty">${TT('Für die Prognose bitte ein Enddatum beim Event setzen.', 'Set an event end date to see a projection.')}</div>` :
+      C.line({ h: 270, x0: now, x1: plan.endTs, y0: 0, yFmt: (value) => L.compact(value, currency), hlines: marks,
+        series: [{ color: '#8b6cff', area: true, glow: true, pts: [[now, money, `Jetzt\n${M(money, currency)}`], [plan.endTs, plan.budget, `Event-Ende\n${M(plan.budget, currency)}`]], dots: true, dotR: 5 }] });
+    const goalRows = plan.rows.map((row) => {
+      const box = row.pet.source === 'box' && (event.boxes || []).find((candidate) => candidate.id === row.pet.boxId);
+      const source = box ? `${Math.round(row.pet.chance * 1000) / 10}% · ${esc(box.name)}` : M(row.pet.price, currency);
+      return `<div class="it"><span class="em">${esc(row.pet.emoji || '🐾')}</span><div class="tx"><b>${esc(row.pet.name)}</b><span>${row.have}/${row.need} · ${row.missing ? `${row.missing} ${TT('fehlen', 'missing')}` : TT('Ziel erreicht', 'goal reached')} · ${source}</span></div><b>${M(row.cost, currency)}</b></div>`;
+    }).join('');
+    const scenarioHeaders = plan.groups.map((group) => `<th class="r">${esc(group.box.name)}</th>`).join('');
+    const scenarioRows = scenarios.map(({ hours, plan: scenario }) => {
+      const complete = scenario.shopDone && scenario.boxes.every((box) => box.prob >= settings.confidence);
+      return `<tr><td><b>${hours} h</b></td><td class="r">${M(scenario.budget, currency)}</td>${scenario.boxes.map((box) => `<td class="r">${L.num(box.n)} · ${(box.prob * 100).toFixed(0)}%</td>`).join('')}<td class="r"><span class="chip ${complete ? 'good' : 'warn'}">${complete ? TT('machbar', 'feasible') : TT('offen', 'remaining')}</span></td></tr>`;
+    }).join('');
+    return `<div class="row wrap" style="justify-content:flex-end;margin-bottom:12px">${P1.dashboardCurrencySwitcher(s)}</div>
+      <div class="card"><h3>🎯 ${TT('Event-Planer', 'Event planner')}: ${esc(event.name)}</h3><div class="hint">${esc(currency)} · ${TT('Ziele und Fortschritt werden direkt aus diesem Event übernommen.', 'Goals and progress are taken directly from this event.')}${!inc.sessions.length ? ` ${TT('Für diese Währung gibt es noch keine abgeschlossenen Sessions; die Farmzeit wird berechnet, sobald Daten vorliegen.', 'There are no completed sessions in this currency yet; farm time will be estimated once data is available.')}` : ''}</div></div>
+      <div class="grid g4">${kpi(`${TT('Kontostand', 'Balance')} (${esc(currency)})`, plan.money == null ? '–' : M(plan.money, currency), `${K(plan.rate, currency)} / ${TT('Std.', 'hr')}`, 'glow')}
+        ${kpi(TT('Prognose zum Event-Ende', 'Projected at event end'), M(plan.budget, currency), `${M(plan.future, currency)} ${TT('voraussichtlicher Verdienst', 'projected earnings')}`)}
+        ${kpi(TT('Benötigte Farmzeit', 'Farm time needed'), plan.requiredHours == null ? '–' : `${L.num1(plan.requiredHours)} h`, `${K(plan.remaining, currency)} ${TT('Restkosten', 'remaining cost')}`)}
+        ${kpi(TT('Benötigt pro Tag', 'Needed per day'), M(plan.reqPerDay, currency), plan.daysLeft == null ? TT('Kein Enddatum gesetzt', 'No end date set') : `${L.num1(plan.daysLeft)} ${TT('Tage verbleibend', 'days remaining')}`)}</div>
+      <div class="grid g2"><div class="card"><h3>⏰ ${TT('Spielzeit pro Tag', 'Play time per day')} <span class="sp"></span><b style="font-size:20px;color:var(--text)" id="hpdv">${h} h</b></h3><input type="range" id="hpd" min="1" max="18" step="0.5" value="${h}"><div class="hint" style="margin-top:6px">${TT('Dein bisheriger Schnitt:', 'Your current average:')} ${L.num1(inc.hoursPerActiveDay)} h · ${K(inc.perHour, currency)} / h</div></div>
+        <div class="card"><h3>📈 ${TT('Währungsprognose', 'Currency projection')} · ${esc(currency)}</h3>${chart}<div class="legend"><span><i style="background:#8b6cff"></i>${esc(currency)} (${TT('Prognose', 'projection')})</span><span><i style="background:#38e3a0"></i>${TT('Shop-Ziele', 'Shop goals')}</span><span><i style="background:#ff5d7a"></i>${TT('Alle Ziele', 'All goals')}</span></div></div></div>
+      <div class="grid g2"><div class="card"><h3>🐾 ${TT('Aktive Event-Ziele', 'Active event goals')}</h3><div class="list">${goalRows || `<div class="hint">${TT('Für dieses Event sind noch keine Pet-Ziele angelegt.', 'No pet goals have been set for this event yet.')}</div>`}</div></div>
+        <div class="card"><h3>🧮 ${TT('Was du mit', 'What you can achieve with')} ${h} h/${TT('Tag', 'day')}</h3><div class="list">
+          <div class="it"><span class="em">${plan.shopDone ? '✅' : '⚠️'}</span><div class="tx"><b>${TT('Direkte Pet-Ziele', 'Direct pet goals')}</b><span>${M(plan.shopCost, currency)} ${TT('benötigt', 'needed')}</span></div><span class="chip ${plan.shopDone ? 'good' : 'warn'}">${plan.shopDone ? TT('machbar', 'feasible') : `${M(Math.max(0, plan.shopCost - plan.budget), currency)} ${TT('fehlen', 'short')}`}</span></div>
+          ${plan.boxes.map((box) => `<div class="it"><span class="em">${esc(box.group.box.emoji || '🎁')}</span><div class="tx"><b>${L.num(box.n)}× ${esc(box.group.box.name)}</b><span>${TT('Wahrscheinlichkeit alle Box-Ziele zu erreichen', 'Chance to complete box goals')}</span></div><span class="chip ${box.prob >= settings.confidence ? 'good' : 'warn'}">${(box.prob * 100).toFixed(1)}%</span></div>`).join('')}</div></div></div>
+      <div class="card"><h3>🔭 ${TT('Was wäre wenn du mehr spielst?', 'What if you play more?')}</h3><div style="overflow-x:auto"><table><tr><th>${TT('Spielzeit / Tag', 'Play time / day')}</th><th class="r">${esc(currency)} ${TT('am Event-Ende', 'at event end')}</th>${scenarioHeaders}<th class="r">${TT('Ziele', 'Goals')}</th></tr>${scenarioRows}</table></div></div>`;
   }
 
   // ---------- Multi-Event-Planer ----------
@@ -184,12 +252,17 @@
     });
   }
 
-  function dlgEventPet(event, existing) {
-    const pet = existing || { name: '', emoji: '🐾', price: 1000, rarity: 'Common', goal: 1, source: 'shop', chance: 0.1 };
+  function dlgEventPet(event, existing, defaultBox) {
+    const pet = existing || {
+      name: '', emoji: '🐾', price: defaultBox ? defaultBox.price : 1000, rarity: 'Common', goal: 1,
+      source: defaultBox ? 'box' : 'shop', boxId: defaultBox && defaultBox.id, chance: 0.1,
+    };
+    const catalogPets = (window.PET_CATALOG || []).filter((item) => item.kind === 'pet');
+    const catalogList = `<datalist id="eventPetCatalog">${catalogPets.map((item) => `<option value="${esc(item.name)}">`).join('')}</datalist>`;
     const boxOptions = (event.boxes || []).map((box) => `<option value="${esc(box.id)}" ${pet.boxId === box.id ? 'selected' : ''}>${esc(box.name)} · ${M(box.price, event.currency)}</option>`).join('');
     A.modal({
       title: existing ? I18n.T('Event-Pet bearbeiten', 'Edit event pet') : I18n.T('Event-Pet hinzufügen', 'Add event pet'),
-      body: `<div class="two"><div class="field"><label>${I18n.T('Name', 'Name')}</label><input type="text" name="name" maxlength="100" value="${esc(pet.name)}"></div>
+      body: `<div class="two"><div class="field"><label>${I18n.T('Name / Katalog', 'Name / catalogue')}</label><input type="text" name="name" list="eventPetCatalog" maxlength="100" value="${esc(pet.name)}" placeholder="${I18n.T('Pet aus dem Katalog auswählen', 'Choose a catalog pet')}">${catalogList}</div>
         <div class="field"><label>${I18n.T('Emoji', 'Emoji')}</label><input type="text" name="emoji" maxlength="24" value="${esc(pet.emoji || '')}"></div></div>
         <div class="field"><label>${I18n.T('Quelle', 'Source')}</label><select name="source"><option value="shop" ${pet.source !== 'box' ? 'selected' : ''}>${I18n.T('Direkter Kauf', 'Direct purchase')}</option>${boxOptions ? `<option value="box" ${pet.source === 'box' ? 'selected' : ''}>${I18n.T('Aus Event-Box', 'From event box')}</option>` : ''}</select></div>
         <div id="eventPetShop" class="two"><div class="field"><label>${I18n.T('Preis', 'Price')} (${esc(event.currency)})</label><input type="number" name="price" min="0" step="1" value="${Number(pet.price) || 0}"></div>
@@ -314,7 +387,10 @@
           <span class="chip">${TT('Ø pro Stunde', 'Avg per hour')}: ${M(plan.rate, event.currency)}</span><span class="chip">${TT('Pet-Ziele', 'Pet goals')}: ${totalHave}/${totalNeed}</span></div>
         ${event.ends && days != null ? `<div class="banner" style="margin-top:12px"><span style="font-size:24px">${expired || days <= 3 ? '⚠️' : '🗓️'}</span><div><b>${expired ? TT('Event abgelaufen', 'Event ended') : `${TT('Noch', 'Time left')}: ${days} ${TT('Tage', 'days')}`}</b><div class="hint">${expiryTip || `${TT('Offene Event-Kosten', 'Remaining event cost')}: ${M(plan.remaining, event.currency)} · ${TT('Prognose zum Ende', 'Projected at end')}: ${M(plan.budget, event.currency)}`}</div></div></div>` : ''}
       </div>
-      <div class="grid g2 event-overview-grid"><div class="card"><h3>🐾 ${TT('Ziele und Fortschritt', 'Goals and progress')} <span class="sp"></span><button class="btn sm" data-act="eventPetAdd" data-id="${esc(event.id)}">＋ ${TT('Pet', 'Pet')}</button></h3>
+      <div class="grid g2 event-overview-grid"><div class="card"><h3 class="event-goals-header"><span>🐾 ${TT('Ziele und Fortschritt', 'Goals and progress')}</span><span class="sp"></span>
+          <div class="seg event-goal-presets" role="group" aria-label="${TT('Ziel-Presets für alle Event-Pets', 'Goal presets for all event pets')}">
+            ${[[1, '1× Normal'], [4, '4× Neon'], [16, '16× Mega'], [21, '21× Full Set']].map(([goal, label]) => `<button type="button" data-act="eventGoalPreset" data-id="${esc(event.id)}" data-v="${goal}">${label}</button>`).join('')}
+          </div><button class="btn sm" data-act="eventPetAdd" data-id="${esc(event.id)}">＋ ${TT('Pet', 'Pet')}</button></h3>
         ${rows.length ? `<div class="event-pets-scroll"><table class="event-pets-table"><tr><th>${TT('Pet', 'Pet')}</th><th>${TT('Preis / Quelle', 'Price / source')}</th><th class="r">${TT('Ziel', 'Goal')}</th><th class="r">${TT('Bestand', 'Stock')}</th><th class="r">${TT('Hast du', 'Have')}</th><th class="r">${TT('Fehlt', 'Missing')}</th><th></th></tr>${petRows}</table></div>` : `<div class="empty">${TT('Noch keine Pets. Füge ein Ziel hinzu oder importiere ein Event-Preset.', 'No pets yet. Add a goal or import an event preset.')}</div>`}</div>
         <div class="card"><h3>📈 ${TT('Event-Planung', 'Event planning')} <span class="sp"></span><button class="btn sm" data-act="eventBoxAdd" data-id="${esc(event.id)}">＋ ${TT('Box', 'Box')}</button></h3><div class="row sb"><span>${TT('Verbleibende Kosten', 'Remaining cost')}</span><b>${M(plan.remaining, event.currency)}</b></div>
           <div class="row sb"><span>${TT('Kontostand', 'Balance')}</span><b>${plan.money == null ? '–' : M(plan.money, event.currency)}</b></div>
@@ -429,6 +505,7 @@
     if (ui.hud) return miniHUD();
     const s = S(), route = A.getRoute(), p = A.P(), f = p.features, dl = L.daysLeft(s, A.getNow(), ui.eventId), TT = I18n.T;
     const activeEvent = L.activeEvent(s, ui.eventId);
+    const currency = P1.dashboardCurrency(s), currencySwitch = P1.dashboardCurrencySwitcher(s);
     const hudButton = A.getMode() === 'server' && A.info.os === 'windows' ? '<button class="btn sm" data-act="miniHUD">▣ Mini HUD</button>' : '';
     const upd = ui.upd && ui.upd.available && s.meta.skipVersion !== ui.upd.latest ? `<div class="upd-banner">🚀 ${TT('Update verfügbar', 'Update available')}: <b>v${esc(ui.upd.latest)}</b><button class="btn sm pri" data-act="showUpdate">${TT('Ansehen', 'View')}</button></div>` : '';
     return `<div class="app"><aside class="side"><div class="logo"><div class="mark">🐾</div><div>PetTracker<small>${TT('Dein Spiel-Tracker', 'Your game tracker')}</small></div></div>
@@ -437,7 +514,7 @@
       <div class="foot">${f.event && activeEvent && dl != null ? `🗓️ Event noch <b>${L.num1(dl)}</b> Tage<br>` : ''}<a class="link" data-act="switchProfile">🔄 ${TT('Profil wechseln', 'Switch profile')}</a><br><span id="saved">✓ gespeichert</span> · ${A.info.version === 'dev' ? 'dev' : 'v' + esc(A.info.version)}</div></aside>
       <main class="main">${upd}<div class="top"><h1>${TITLES[route]}<small>${esc(p.name)}</small></h1>
         <button class="btn sm ghost" data-act="undo" title="Strg+Z" ${A.undoLen() ? '' : 'disabled'}>↶ Rückgängig</button>
-        ${f.event || f.sessions ? '<button class="btn" data-act="buy">🛒 Kauf</button>' : ''}${f.event ? '<button class="btn" data-act="boxopen">🎁 Egg/Box</button>' : ''}${f.inventory && !f.event && !f.sessions ? '<button class="btn pri" id="topAdd" data-act="addItem">＋ Item</button>' : ''}${f.sessions || f.event ? '<button class="btn pri" data-act="money">💰 Geld</button>' : ''}${hudButton}</div>
+        ${f.event || f.sessions ? currencySwitch : ''}${f.event || f.sessions ? `<button class="btn" data-act="buy" data-currency="${esc(currency)}">🛒 Kauf</button>` : ''}${f.event && currency === 'Bucks' ? '<button class="btn" data-act="boxopen">🎁 Egg/Box</button>' : ''}${f.inventory && !f.event && !f.sessions ? '<button class="btn pri" id="topAdd" data-act="addItem">＋ Item</button>' : ''}${f.sessions || f.event ? `<button class="btn pri" data-act="money" data-currency="${esc(currency)}">${currency === 'Bucks' ? '💰 Geld' : '＋ ' + esc(currency)}</button>` : ''}${hudButton}</div>
         <div class="view" id="view">${body}</div></main></div>`;
   }
   const doneSets = {};
@@ -635,11 +712,15 @@
   const ACT = {
     undo: () => A.doUndo(), close: () => { const m = document.getElementById('modal'); if (m) m.remove(); },
     nav: (d) => { location.hash = d.id; }, profile: (d) => A.act(() => { S().activeProfile = d.id; }),
-    buy: (d) => A.dlgPurchase(d.id || null), boxopen: (d) => A.dlgBox(d.id), money: () => A.dlgMoney(), startSession: () => A.dlgStartSession(), endSession: () => A.dlgEndSession(),
+    buy: (d) => {
+      const currency = d.currency || P1.dashboardCurrency(), event = currency !== 'Bucks' && L.activeEvent(S(), ui.eventId);
+      A.dlgPurchase(d.id || null, null, { currency, eventId: event && event.id });
+    }, boxopen: (d) => A.dlgBox(d.id), money: (d) => A.dlgMoney(d.currency || P1.dashboardCurrency()), startSession: (d) => A.dlgStartSession(d.currency || P1.dashboardCurrency()), endSession: () => A.dlgEndSession(),
     addSession: () => A.dlgSession(), editSession: (d) => A.dlgSession(find(A.P().sessions, d.id)), sessionDetail: (d) => A.dlgSessionDetail(d.id),
     addPet: () => A.dlgPet(), editPet: (d) => A.dlgPet(find(S().pets, d.id)), stock: (d) => A.dlgStock(find(S().pets, d.id)), editBox: (d) => A.dlgBoxEdit(find(S().boxes, d.id)),
     drop1: (d) => A.act(() => L.addDrop(A.P(), d.id, 1, Date.now()), '＋1 eingetragen'),
     fc: (d) => { ui.fc = d.v === '1'; render(); }, hfilter: (d) => { ui.histFilter = d.v; render(); },
+    dashboardCurrency: (d) => { ui.dashboardCurrency = L.normalizeCurrency(d.v); render(); },
     bonus: (d) => A.act(() => { S().settings.bonus = d.v === '1'; }), risk: (d) => A.act(() => { S().settings.risk = d.v; }),
     editPurchase: (d) => A.dlgPurchase(null, find(A.P().purchases, d.id)), delPurchase: (d) => A.act(() => { const P = A.P(); P.purchases.splice(P.purchases.indexOf(find(P.purchases, d.id)), 1); }, 'Kauf gelöscht'),
     editDrop: (d) => A.dlgDrop(null, find(A.P().drops, d.id)), delDrop: (d) => A.act(() => { const P = A.P(); P.drops.splice(P.drops.indexOf(find(P.drops, d.id)), 1); }, 'Eintrag gelöscht'),
@@ -658,11 +739,19 @@
     eventNew: () => dlgEvent(null),
     eventEdit: (d) => { const event = eventById(d.id); if (event) dlgEvent(event); },
     eventSelect: (d) => { ui.eventId = d.id; render(); },
+    eventGoalPreset: (d) => {
+      const event = eventById(d.id), goal = Number(d.v);
+      if (!event || ![1, 4, 16, 21].includes(goal)) return;
+      A.act(() => {
+        const goals = L.eventProgress(A.P(), event.id).goals;
+        for (const pet of event.pets) goals[pet.id] = goal;
+      }, I18n.T('Ziele für alle Event-Pets aktualisiert', 'Updated goals for all event pets'));
+    },
     eventArchive: (d) => {
       const event = eventById(d.id);
       if (event) A.act(() => { event.archived = d.v === '1'; }, event.archived ? I18n.T('Event reaktiviert', 'Event restored') : I18n.T('Event archiviert', 'Event archived'));
     },
-    eventPetAdd: (d) => { const event = eventById(d.id); if (event) dlgEventPet(event); },
+    eventPetAdd: (d) => { const event = eventById(d.id), box = event && eventBoxById(event, d.boxId); if (event) dlgEventPet(event, null, box); },
     eventPetEdit: (d) => { const event = eventById(d.eventId), pet = event && event.pets.find((candidate) => candidate.id === d.id); if (event && pet) dlgEventPet(event, pet); },
     eventBoxAdd: (d) => { const event = eventById(d.id); if (event) dlgEventBoxEdit(event); },
     eventBoxEdit: (d) => { const event = eventById(d.eventId), box = eventBoxById(event, d.id); if (event && box) dlgEventBoxEdit(event, box); },
@@ -732,7 +821,7 @@
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t.id === 'hpd') document.getElementById('hpdv').textContent = t.value + ' h';
-    if (t.id === 'boxN') { ui.boxN = +t.value; const g = L.totals(S(), A.P()).groups.find((x) => x.box.id === ui.boxSel) || L.totals(S(), A.P()).groups[0]; document.getElementById('boxOut').innerHTML = boxOut(g, ui.boxN); }
+    if (t.id === 'boxN') { ui.boxN = +t.value; const groups = boxGroups(), g = groups.find((x) => x.groupKey === ui.boxSel) || groups[0]; if (g) document.getElementById('boxOut').innerHTML = boxOut(g, ui.boxN); }
   });
   document.addEventListener('change', (e) => {
     const t = e.target;

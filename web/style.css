@@ -68,6 +68,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .g21 { grid-template-columns: 2fr 1fr; } .g12 { grid-template-columns: 1fr 2fr; }
 @media (max-width: 1250px) { .g4 { grid-template-columns: repeat(2, 1fr); } .g21, .g12, .g3 { grid-template-columns: 1fr; } }
 @media (max-width: 860px) { .app { grid-template-columns: 1fr; } .side { display: none; } .g2, .g4 { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .top { flex-wrap: wrap; padding: 10px 14px; gap: 8px; } .top h1 { flex: 1 1 100%; } }
 .event-header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .event-heading { flex: 1 1 260px; min-width: 0; }
 .event-heading h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
@@ -75,6 +76,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .event-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; max-width: 100%; }
 .event-header-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .event-overview-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.event-goals-header { flex-wrap: wrap; }
+.event-goal-presets { flex-wrap: wrap; }
+.event-goal-presets button { padding: 4px 7px; font-size: 11px; white-space: nowrap; }
 @media (max-width: 860px) { .event-overview-grid { grid-template-columns: 1fr; } }
 .kpi .v { font-size: 30px; font-weight: 800; letter-spacing: -.5px; line-height: 1.15; }
 .kpi .s { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
