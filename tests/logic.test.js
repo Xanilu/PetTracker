@@ -1,7 +1,11 @@
 // Einfache Tests für die Rechenlogik: node tests/logic.test.js
 const L = require('../web/logic.js');
 let fails = 0;
-const eq = (a, b, m) => { const ok = Math.abs(a - b) < 1e-6; console.log((ok ? 'OK   ' : 'FAIL ') + m + (ok ? '' : ` (erwartet ${b}, bekommen ${a})`)); if (!ok) fails++; };
+const eq = (a, b, m) => {
+  const ok = typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 : Object.is(a, b);
+  console.log((ok ? 'OK   ' : 'FAIL ') + m + (ok ? '' : ` (erwartet ${b}, bekommen ${a})`));
+  if (!ok) fails++;
+};
 const H = 3600000, t0 = new Date(2026, 11, 1, 18, 0).getTime();
 
 const S = L.migrate({ pets: [{ id: 'a', name: 'A', source: 'shop', price: 100 }, { id: 'f', name: 'Fox', source: 'box', boxId: 'b', chance: 0.01 }, { id: 'c', name: 'Cat', source: 'box', boxId: 'b', chance: 0.5 }],
@@ -78,6 +82,7 @@ L.addPurchase(currencyProfile, 'other:Event-Kauf', 1, 50, t0 + 2000, 'Gingerbrea
 eq(L.currentMoney(currencyProfile, 'Bucks'), 1000, 'Gingerbread-Käufe ändern den Bucks-Kontostand nicht');
 eq(L.currentMoney(currencyProfile, 'Gingerbread'), 200, 'Event-Kauf wird nur aus der Event-Währung abgezogen');
 const currencySession = { id: 'currency-ocr', startTs: t0, endTs: null, startMoney: 1000, points: [], currency: 'Bucks' };
+currencyProfile.sessions.push(currencySession);
 L.addOCRCheckpoint(currencyProfile, currencySession, 300, 250, t0 + 4000, t0 + 3000, 'Gingerbread');
 eq(L.lastCurrencyDelta(currencyProfile, 'Gingerbread'), 50, 'Event-OCR-Delta wird als Minigame-Verdienst vorgeschlagen');
 eq(L.lastCurrencyDelta(currencyProfile, 'Bucks'), 0, 'Event-OCR-Delta fließt nicht in Bucks-Statistiken');
